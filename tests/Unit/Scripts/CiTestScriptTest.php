@@ -84,3 +84,12 @@ test('a failing test run ends EXIT=1 before PHPStan', function () {
         ->and(end($run['lines']))->toBe('EXIT=1')
         ->and($run['log'])->not->toContain('analyse');
 });
+
+test('a failing style check ends EXIT=1 before PHPStan', function () {
+    $run = runCiTestScript('lint');
+
+    expect($run['code'])->toBe(1)
+        ->and(end($run['lines']))->toBe('EXIT=1')
+        ->and($run['log'])->toContain('lint')
+        ->and($run['log'])->not->toContain('analyse');
+});

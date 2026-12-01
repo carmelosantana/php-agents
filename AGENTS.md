@@ -14,6 +14,7 @@ decision for the maintainer, not a refactor.
 | --- | --- |
 | Install | `composer install` |
 | Tests (Pest) | `composer test` |
+| Style check (php-cs-fixer) | `composer lint` (fix: `composer lint:fix`) |
 | Static analysis (PHPStan) | `composer analyse` |
 | Both, as CI runs them (installs `vendor/` in a fresh worktree) | `./scripts/ci-test.sh` |
 

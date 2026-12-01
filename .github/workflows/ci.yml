@@ -59,6 +59,9 @@ jobs:
       - name: Run tests
         run: composer test
 
+      - name: Check style
+        run: composer lint
+
       - name: Verify tracked worktree stays clean
         run: |
           if [[ -n "$(git status --short --untracked-files=no)" ]]; then

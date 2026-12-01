@@ -2,10 +2,10 @@
 # ci-test.sh
 #
 # Mirrors the GitHub Actions CI pipeline locally.
-# Runs Pest tests and PHPStan static analysis in sequence.
+# Runs Pest tests, the php-cs-fixer style check and PHPStan static analysis in sequence.
 #
 # Usage:
-#   ./scripts/ci-test.sh              # Run tests + PHPStan
+#   ./scripts/ci-test.sh              # Run tests + style + PHPStan
 #   ./scripts/ci-test.sh --install    # Install deps first, then run checks
 #
 # Installs dependencies automatically when vendor/ is missing (a fresh worktree).
@@ -105,7 +105,7 @@ main() {
                 echo "Every run ends with the Pest 'Tests:' summary line and EXIT=<code>."
                 echo ""
                 echo "Mirrors the GitHub Actions CI pipeline locally."
-                echo "Runs: composer test, composer analyse"
+                echo "Runs: composer test, composer lint, composer analyse"
                 exit 0
                 ;;
             *)
@@ -140,6 +140,16 @@ main() {
         ok "Tests passed"
     else
         fail "Tests failed"
+        exit 1
+    fi
+
+    # Check style
+    echo ""
+    info "Checking style (php-cs-fixer)..."
+    if composer lint; then
+        ok "Style check passed"
+    else
+        fail "Style check failed (run: composer lint:fix)"
         exit 1
     fi
 

@@ -12,6 +12,7 @@
 /.llama-cpp*.env      export-ignore
 /.phpunit.cache/      export-ignore
 /phpstan.neon         export-ignore
+/.php-cs-fixer.dist.php export-ignore
 /phpunit.xml          export-ignore
 /benchmark_output*.txt export-ignore
 /cache_benchmark_output*.json export-ignore
