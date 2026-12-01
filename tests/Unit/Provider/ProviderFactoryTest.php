@@ -6,6 +6,8 @@ use CarmeloSantana\PHPAgents\Config\ModelDefinition;
 use CarmeloSantana\PHPAgents\Contract\ConfigInterface;
 use CarmeloSantana\PHPAgents\Message\UserMessage;
 use CarmeloSantana\PHPAgents\Provider\AnthropicProvider;
+use CarmeloSantana\PHPAgents\Provider\Cli\CliProcessResult;
+use CarmeloSantana\PHPAgents\Provider\CliProvider;
 use CarmeloSantana\PHPAgents\Provider\GeminiProvider;
 use CarmeloSantana\PHPAgents\Provider\LlamaServerProvider;
 use CarmeloSantana\PHPAgents\Provider\MistralProvider;
@@ -16,6 +18,7 @@ use CarmeloSantana\PHPAgents\Provider\ProviderFactory;
 use CarmeloSantana\PHPAgents\Provider\XAIProvider;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Tests\Support\Runtime\FakeCliRuntime;
 use Tests\Support\Runtime\FakeLocalModelRuntime;
 
 /**
@@ -93,6 +96,37 @@ test('fromModelString routes ollama to OllamaProvider', function () {
     expect($provider)->toBeInstanceOf(OllamaProvider::class);
     expect($provider->getModel())->toBe('llama3.2');
 });
+
+test('fromModelString routes Codex CLI names to a Codex request', function (string $providerName) {
+    $runtime = (new FakeCliRuntime())->withResult(new CliProcessResult(0, <<<'JSONL'
+        {"type":"item.completed","item":{"type":"agent_message","text":"ok"}}
+        {"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}
+        JSONL));
+
+    $provider = ProviderFactory::fromModelString("{$providerName}/gpt-5.5", cliRuntime: $runtime);
+
+    expect($provider)->toBeInstanceOf(CliProvider::class);
+    $provider->chat([new UserMessage('hi')]);
+
+    expect($runtime->lastRequest?->binary)->toBe('codex');
+})->with(['codex-cli', 'codexcli']);
+
+test('fromModelString uses the configured Claude CLI auth mode', function (array $providerConfig, string $authFlag) {
+    $runtime = (new FakeCliRuntime())->withResult(new CliProcessResult(0, '{"type":"result","result":"ok"}'));
+    $config = makeProviderFactoryConfig(['claude-cli' => $providerConfig]);
+
+    $provider = ProviderFactory::fromModelString('claude-cli/sonnet', $config, cliRuntime: $runtime);
+    $provider->chat([new UserMessage('hi')]);
+
+    $arguments = $runtime->lastRequest?->arguments;
+    expect($arguments)->toContain($authFlag);
+    if ($authFlag === '--setting-sources') {
+        expect($arguments)->not->toContain('--bare');
+    }
+})->with([
+    'subscription login' => [['subscription' => true], '--setting-sources'],
+    'default API key' => [[], '--bare'],
+]);
 
 test('fromModelString routes llama-cpp with a configured baseUrl to LlamaServerProvider', function (string $prefix) {
     $requests = [];

@@ -24,8 +24,8 @@ Providers abstract the differences between LLM APIs. php-agents ships with provi
 `LlamaServerProvider` has the OpenAI Compatible column's features; image input needs a server
 started with a multimodal projector (`--mmproj`).
 
-**CliProvider** (the `claude` CLI vendor) runs as a raw chat completion and has a narrower profile:
-`chat()`, `stream()`, `streamEvents()`, `structured()` (best-effort JSON), `models()`, `isAvailable()`, and
+**CliProvider** (Claude Code and Codex CLIs) runs as a raw chat completion and has a narrower profile:
+`chat()`, `stream()`, `streamEvents()`, `structured()`, `models()`, `isAvailable()`, and
 `withModel()` are supported. Native tool calling and image input are **not** in v1 — the host app's
 own toolkits run the tools and prior tool history is folded into the prompt. It does not implement
 `StructuredStreaming`. See
@@ -581,15 +581,14 @@ The normalization is deterministic (SHA-256 hash-based), so the same conversatio
 
 ## CliProvider (CLI Vendors)
 
-`CliProvider` drives a local command-line binary as an LLM backend instead of an HTTP API. The first
-supported vendor is the **Claude Code CLI** (`claude`), run headless as a raw chat completion. It is
-the expandable path for adding other CLIs (codex, grok, deepseek, ...) later.
+`CliProvider` runs the **Claude Code CLI** (`claude`) or **Codex CLI** (`codex`) as a headless chat
+backend through a host-supplied runtime.
 
 Two seams keep the design open and the library dependency-free:
 
 - **`CliVendorAdapterInterface`** — vendor-specific knowledge: how to turn messages/tools/model into
   argv + stdin for a given binary, how to parse its stdout into a `Response`/`Usage`, and the model
-  catalog. One adapter per binary; `ClaudeCliVendorAdapter` is the first.
+  catalog. Each binary has its own adapter.
 - **`CliRuntimeInterface`** — host-supplied process executor. php-agents never calls `proc_open` (it
   depends only on `symfony/http-client` + `psr/log`); the host injects a runtime that spawns the
   binary, and lets
@@ -630,13 +629,38 @@ raised as an exception.
 — it only accepts `--model <alias|id>`. `models()` therefore returns a fixed list of the stable
 aliases (`fable`, `opus`, `sonnet`, `haiku`); any full id works via the model string.
 
-### Authentication & terms
+### CLI subscription providers
 
-The provider delegates authentication entirely to the user's existing `claude` install (its API key
-or a token from `claude setup-token` / `CLAUDE_CODE_OAUTH_TOKEN`). It does **not** drive a claude.ai
-Pro/Max subscription login — Anthropic's terms reserve subscription auth for approved integrations and
-direct third-party products to API-key auth. Use this provider only to invoke a CLI you have already
-authenticated yourself.
+Inject a `CliRuntimeInterface` into `ProviderFactory` and use a model string such as
+`claude-cli/sonnet` or `codex-cli/gpt-5.5`. The aliases are `claudecli` and `codexcli`.
+Set the boolean `subscription` to `true` in the Claude provider config to enable its subscription
+login. Claude defaults to API-key mode with `--bare`. Codex uses its CLI login for subscription runs.
+
+| Vendor | Subscription argv | Prompt |
+|---|---|---|
+| Claude | `claude -p --tools "" --strict-mcp-config --setting-sources "" --no-session-persistence` with optional `--model <id>` and `--system-prompt <system>`. Chat uses `--output-format json`. Streaming uses `--output-format stream-json --verbose --include-partial-messages`. | The flattened transcript on stdin |
+| Codex | `codex exec --json --ephemeral --skip-git-repo-check -s read-only --ignore-user-config` with optional `-m <model>` and a final `-` argument. | The flattened transcript on stdin. Close stdin after writing the prompt. |
+
+For each subscription run, the runtime sets `CLAUDE_CONFIG_DIR` or `CODEX_HOME` to the acting
+user's private directory and runs with an environment free of API keys. Each user signs in to the
+unmodified CLI through its own flow, using `claude auth login --claudeai` or
+`codex login --device-auth` in that same directory. The vendor's plan terms apply. The CLI
+manages its own credentials, and the host scopes each login to its owner's requests without
+collecting or intermediating credentials.
+
+`structured()` sends the JSON schema as `--json-schema <schema>` for Claude, which returns
+`structured_output`. For Codex it sends `--output-schema {{file:schema.json}}`. The request's
+`files` map holds the contents under `schema.json`. The runtime writes the files into a fresh
+private directory, calls `resolvedArguments()` with that directory to replace each
+`{{file:<name>}}` token with its file path, and removes the files after the run.
+
+Codex streams completed `agent_message` items from JSONL events. Each item carries whole text,
+and a runtime chunk can contain multiple items. The `turn.completed` event carries usage.
+
+- `CliAuthException` reports a missing login with the message `<vendor> CLI is not signed in`.
+- `PlanLimitException` reports an exhausted plan with the message `<vendor> plan limit reached`.
+  Its `resetsAt()` returns a Unix timestamp when a reset time is available. The host can use this
+  exception to try the user's next provider profile.
 
 ### Token budgeting
 

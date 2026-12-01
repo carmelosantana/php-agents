@@ -10,6 +10,7 @@ use CarmeloSantana\PHPAgents\Contract\LocalModelRuntimeInterface;
 use CarmeloSantana\PHPAgents\Contract\ProviderInterface;
 use CarmeloSantana\PHPAgents\Enum\ReasoningEffort;
 use CarmeloSantana\PHPAgents\Provider\Cli\ClaudeCliVendorAdapter;
+use CarmeloSantana\PHPAgents\Provider\Cli\CodexCliVendorAdapter;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
@@ -87,6 +88,12 @@ final class ProviderFactory
             ],
             'claude-cli' => [
                 'aliases' => ['claudecli'],
+                'apiKeyEnvVar' => null,
+                'defaultBaseUrl' => '',
+                'type' => 'cli',
+            ],
+            'codex-cli' => [
+                'aliases' => ['codexcli'],
                 'apiKeyEnvVar' => null,
                 'defaultBaseUrl' => '',
                 'type' => 'cli',
@@ -279,9 +286,8 @@ final class ProviderFactory
     /**
      * Construct a CLI-backed provider, selecting a vendor adapter by provider name.
      *
-     * The adapter is the expandable seam: new CLI vendors (codex, grok, ...) map
-     * to their own adapter here without a new provider class. The host app must
-     * inject a CliRuntimeInterface so php-agents itself never spawns a process.
+     * The host app injects a CliRuntimeInterface to execute requests built by
+     * the selected adapter.
      *
      * @param array<string, mixed> $providerConfig
      */
@@ -300,8 +306,11 @@ final class ProviderFactory
             : 'claude';
 
         $adapter = match ($providerName) {
-            // Future vendors: 'codex' => new CodexCliVendorAdapter($binary), etc.
-            default => new ClaudeCliVendorAdapter($binary),
+            'codex-cli' => new CodexCliVendorAdapter(),
+            default => new ClaudeCliVendorAdapter(
+                binary: $binary,
+                subscription: ($providerConfig['subscription'] ?? false) === true,
+            ),
         };
 
         return new CliProvider(
