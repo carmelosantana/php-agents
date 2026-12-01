@@ -216,6 +216,53 @@ test('a tool name that is not plain ASCII is sent base64-encoded in Mcp-Name', f
     expect($fake->requests[1]['headers']['mcp-name'])->toBe('=?base64?' . base64_encode('café') . '?=');
 });
 
+test('listTools stops when the pages together pass maxListBytes', function () {
+    $fake = modernFake(['search']);
+    foreach (['first', 'second', 'third'] as $page) {
+        $fake->once(static function (array $request) use ($page) {
+            if ($request['body']['method'] !== 'tools/list') {
+                return null;
+            }
+
+            $result = ['resultType' => 'complete', 'tools' => [FakeMcpServer::tool($page)]];
+            if ($page !== 'third') {
+                $result['nextCursor'] = $page;
+            }
+            $body = json_encode(['jsonrpc' => '2.0', 'id' => $request['body']['id'], 'result' => $result], JSON_THROW_ON_ERROR);
+
+            return FakeMcpServer::json(200, str_pad($body, 1_500));
+        });
+    }
+    $client = new McpClient(autoServer(['maxListBytes' => 4_000]), $fake->client());
+
+    expect(fn() => $client->listTools())
+        ->toThrow(McpProtocolException::class, 'MCP tools/list returned more than 4000 bytes.')
+        ->and($fake->methods())->toBe(['tools/list', 'tools/list', 'tools/list']);
+
+    $client->callTool('search', []);
+
+    expect(array_slice($fake->methods(), 3))->toBe(['tools/list', 'tools/call'])
+        ->and($fake->requests[3]['body']['params'])->not->toHaveKey('cursor');
+});
+
+test('listTools stops when the pages together pass maxListTools', function () {
+    $fake = modernFake(['a', 'b', 'c', 'd']);
+    $fake->pageSize = 2;
+    $client = new McpClient(autoServer(['maxListTools' => 3]), $fake->client());
+
+    expect(fn() => $client->listTools())
+        ->toThrow(McpProtocolException::class, 'MCP tools/list returned more than 3 tools.');
+});
+
+test('listTools still returns tools up to both limits', function () {
+    $fake = modernFake(['a', 'b', 'c', 'd']);
+    $fake->pageSize = 2;
+    $client = new McpClient(autoServer(['maxListBytes' => 4_000, 'maxListTools' => 4]), $fake->client());
+
+    expect($client->listTools())->toHaveCount(4)
+        ->and($fake->methods())->toBe(['tools/list', 'tools/list']);
+});
+
 test('x-mcp-header arguments become Mcp-Param headers, and an invalid annotation drops the tool', function () {
     $fake = modernFake([]);
     $fake->tools = [

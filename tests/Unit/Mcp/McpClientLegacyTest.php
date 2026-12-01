@@ -111,6 +111,49 @@ test('listTools follows nextCursor to the end', function () {
         ->and($fake->requests[3]['body']['params']['cursor'])->toBe('2');
 });
 
+test('listTools stops when the pages together pass maxListBytes', function () {
+    $fake = legacyFake(['search']);
+    foreach (['first', 'second', 'third'] as $page) {
+        $fake->once(answerFor('tools/list', static function (int $id) use ($page): MockResponse {
+            $result = ['tools' => [FakeMcpServer::tool($page)]];
+            if ($page !== 'third') {
+                $result['nextCursor'] = $page;
+            }
+            $body = json_encode(['jsonrpc' => '2.0', 'id' => $id, 'result' => $result], JSON_THROW_ON_ERROR);
+
+            return FakeMcpServer::json(200, str_pad($body, 1_500));
+        }));
+    }
+    $client = new McpClient(legacyServer(['maxListBytes' => 4_000]), $fake->client());
+
+    expect(fn() => $client->listTools())
+        ->toThrow(McpProtocolException::class, 'MCP tools/list returned more than 4000 bytes.')
+        ->and($fake->methods())->toBe(['initialize', 'notifications/initialized', 'tools/list', 'tools/list', 'tools/list']);
+
+    $client->callTool('search', []);
+
+    expect(array_slice($fake->methods(), 5))->toBe(['tools/list', 'tools/call'])
+        ->and($fake->requests[5]['body']['params'] ?? [])->not->toHaveKey('cursor');
+});
+
+test('listTools stops when the pages together pass maxListTools', function () {
+    $fake = legacyFake(['a', 'b', 'c', 'd']);
+    $fake->pageSize = 2;
+    $client = new McpClient(legacyServer(['maxListTools' => 3]), $fake->client());
+
+    expect(fn() => $client->listTools())
+        ->toThrow(McpProtocolException::class, 'MCP tools/list returned more than 3 tools.');
+});
+
+test('listTools still returns tools up to both limits', function () {
+    $fake = legacyFake(['a', 'b', 'c', 'd']);
+    $fake->pageSize = 2;
+    $client = new McpClient(legacyServer(['maxListBytes' => 4_000, 'maxListTools' => 4]), $fake->client());
+
+    expect($client->listTools())->toHaveCount(4)
+        ->and($fake->methods())->toBe(['initialize', 'notifications/initialized', 'tools/list', 'tools/list']);
+});
+
 test('malformed tools are skipped, and description and title fall back', function () {
     $fake = legacyFake([]);
     $fake->tools = [

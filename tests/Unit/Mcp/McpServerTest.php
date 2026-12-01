@@ -8,7 +8,9 @@ test('defaults match the frozen contract', function () {
     $server = new McpServer('https://mcp.example.test/mcp');
 
     expect([$server->headers, $server->timeout, $server->maxResponseBytes, $server->protocolVersion, $server->maxResultBytes])
-        ->toBe([[], 30.0, 1_048_576, null, 65_536]);
+        ->toBe([[], 30.0, 1_048_576, null, 65_536])
+        ->and($server->maxListBytes)->toBe(8_388_608)
+        ->and($server->maxListTools)->toBe(2_048);
 });
 
 test('a protocol version other than the two spoken ones is refused at construction', function () {
@@ -22,6 +24,11 @@ test('limits must be positive', function () {
         ->and(fn() => new McpServer('https://x.test/', maxResponseBytes: 0))->toThrow(InvalidArgumentException::class)
         ->and(fn() => new McpServer('https://x.test/', maxResultBytes: 0))->toThrow(InvalidArgumentException::class);
 });
+
+test('tools/list limits must be positive', function (string $limit, int $value) {
+    expect(fn() => new McpServer('https://x.test/', ...[$limit => $value]))
+        ->toThrow(InvalidArgumentException::class, 'MCP timeout and byte limits must be positive.');
+})->with(['maxListBytes', 'maxListTools'])->with([0, -1]);
 
 test('the session key is a sha256 that ignores header order and changes with a credential', function () {
     $a = new McpServer('https://x.test/mcp', ['Authorization' => 'Bearer one', 'X-Team' => 't']);
