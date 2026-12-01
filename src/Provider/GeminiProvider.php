@@ -774,7 +774,8 @@ final class GeminiProvider extends AbstractProvider implements StructuredStreami
      * Normalize JSON Schema for Gemini compatibility, at the depths the walk below reaches.
      *
      * Gemini expects upper-case type names (STRING, OBJECT, …), a single type per
-     * node with `nullable` for "or null", and none of UNSUPPORTED_KEYWORDS. The walk
+     * node with `nullable` for "or null", and none of UNSUPPORTED_KEYWORDS. An
+     * `enum` array is dropped if it contains any non-string value. The walk
      * descends through the members of `properties`, a single-schema `items` and the
      * `anyOf` branches, so a raw schema's nested nodes are normalised as well as its
      * top level. stripKeywords then unsets each UNSUPPORTED_KEYWORDS keyword — `$defs`,
@@ -818,6 +819,10 @@ final class GeminiProvider extends AbstractProvider implements StructuredStreami
 
         if (isset($schema['type']) && is_string($schema['type'])) {
             $schema['type'] = strtoupper($schema['type']);
+        }
+
+        if (is_array($schema['enum'] ?? null) && !array_all($schema['enum'], static fn(mixed $value): bool => is_string($value))) {
+            unset($schema['enum']);
         }
 
         if (isset($schema['properties']) && is_array($schema['properties'])) {
