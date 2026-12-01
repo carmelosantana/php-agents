@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
+use CarmeloSantana\PHPAgents\Enum\ToolResultStatus;
+use CarmeloSantana\PHPAgents\Tool\Parameter\MapParameter;
+use CarmeloSantana\PHPAgents\Tool\Parameter\NumberParameter;
+use CarmeloSantana\PHPAgents\Tool\Parameter\StringParameter;
 use CarmeloSantana\PHPAgents\Tool\Tool;
 use CarmeloSantana\PHPAgents\Tool\ToolResult;
-use CarmeloSantana\PHPAgents\Tool\Parameter\StringParameter;
-use CarmeloSantana\PHPAgents\Tool\Parameter\NumberParameter;
-use CarmeloSantana\PHPAgents\Tool\Parameter\MapParameter;
-use CarmeloSantana\PHPAgents\Enum\ToolResultStatus;
 
 test('tool returns name and description', function () {
     $tool = new Tool(

@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-use CarmeloSantana\PHPAgents\Message\Conversation;
-use CarmeloSantana\PHPAgents\Message\UserMessage;
-use CarmeloSantana\PHPAgents\Message\AssistantMessage;
-use CarmeloSantana\PHPAgents\Message\SystemMessage;
 use CarmeloSantana\PHPAgents\Enum\Role;
+use CarmeloSantana\PHPAgents\Message\AssistantMessage;
+use CarmeloSantana\PHPAgents\Message\Conversation;
+use CarmeloSantana\PHPAgents\Message\SystemMessage;
+use CarmeloSantana\PHPAgents\Message\UserMessage;
 
 test('empty conversation has zero messages', function () {
     $conversation = new Conversation();
