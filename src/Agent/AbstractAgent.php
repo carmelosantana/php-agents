@@ -54,6 +54,7 @@ use CarmeloSantana\PHPAgents\Tool\UnknownKeys;
 use SplObserver;
 use Symfony\Component\HttpClient\Response\StreamableInterface;
 use Symfony\Contracts\HttpClient\Exception\ClientExceptionInterface;
+use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 
 abstract class AbstractAgent implements AgentInterface
 {
@@ -1355,12 +1356,21 @@ abstract class AbstractAgent implements AgentInterface
      * provider failure. The exception message is redacted and bounded. For a 4xx, at most
      * the first 64 KiB of the body are read, the response is cancelled, and only a string
      * `error.message` (Anthropic, OpenAI) or top-level `message` is appended, redacted and
-     * bounded; the raw body never is.
+     * bounded; the raw body never is. For a 5xx the body is not read and the response is
+     * cancelled.
      */
     private function providerErrorMessage(\Throwable $e): string
     {
         $message = UntrustedText::forDisplay($e->getMessage(), self::PROVIDER_ERROR_MAX_CHARS);
         if (!$e instanceof ClientExceptionInterface) {
+            if ($e instanceof HttpExceptionInterface) {
+                try {
+                    $e->getResponse()->cancel();
+                } catch (\Throwable) {
+                    // Preserve the provider error if cancellation fails.
+                }
+            }
+
             return $message;
         }
 
