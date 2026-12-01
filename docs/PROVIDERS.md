@@ -880,6 +880,10 @@ Each provider sends what its `structured()` sends:
 | `AnthropicProvider` | `output_config.format`, or an instruction with the schema when native structured outputs cannot take it | The reply text |
 | `GeminiProvider` | `generationConfig.responseSchema` | The reply text |
 
+Blocking `structured()` on Responses decodes the forced call's arguments with PHP's default depth
+of 512 regardless of `maxToolArgumentDepth`, so use `StructuredOutput::decode()` to normalize the
+blocking result when comparing it with the decoded stream.
+
 Usage reports name the operation `structured_stream`. Stopping the loop early cancels the HTTP
 request. The `$options` reach the request body only, as for `structured()`: no option sets the URL
 or replaces the provider's HTTP client.
@@ -929,7 +933,7 @@ $provider = $provider->withRequestLimits(new RequestLimits(maxDuration: 45.0));
 $provider->requestLimits()->maxDuration; // 45.0
 ```
 
-A tool call whose arguments are over `maxToolArgumentBytes` or `maxToolArgumentDepth` is dropped, in `streamEvents()`, `stream()` and `chat()`, exactly like a call whose arguments are not a JSON object: a response that would have finished `ToolUse` finishes `Error`, and the agent discards the call with reason `invalid_arguments`. Streamed arguments are decoded once, after the cap check. While a call streams, its fragments are counted as they arrive: once they pass `maxToolArgumentBytes` the provider (OpenAI-compatible and its subclasses, Anthropic, Responses) stops keeping and yielding that call's argument deltas, reads the rest of the response, and drops the call at its end. Gemini and `CliProvider`, which deliver a call whole, check it before yielding its single delta, so a dropped call gets a `ToolInputStart` and no delta. The bundled HTTP providers apply both caps, and so does `CliProvider`, from the `RequestLimits` passed as its optional fourth constructor argument (`requestLimits:`) or set with its `withRequestLimits()`; a `Stop` that carried a dropped call finishes `Error` there, in `chat()` as in `streamEvents()`.
+A tool call whose arguments are over `maxToolArgumentBytes` or `maxToolArgumentDepth` is dropped, in `streamEvents()`, `stream()` and `chat()`, exactly like a call whose arguments are not a JSON object: a response that would have finished `ToolUse` finishes `Error`, and the agent discards the call with reason `invalid_arguments`. Streamed arguments are decoded once, after the cap check. While a call streams, its fragments are counted as they arrive: once they pass `maxToolArgumentBytes` the provider (OpenAI-compatible and its subclasses, Anthropic, Responses) stops keeping and yielding that call's argument deltas, reads the rest of the response, and drops the call at its end. Gemini and `CliProvider`, which deliver a call whole, check it before yielding its single delta, so a dropped call gets a `ToolInputStart` and no delta. The bundled HTTP providers apply both caps, and so does `CliProvider`, from the `RequestLimits` passed as its optional fourth constructor argument (`requestLimits:`) or set with its `withRequestLimits()`; a `Stop` that carried a dropped call finishes `Error` there, in `chat()` as in `streamEvents()`. `OpenAIResponsesProvider::structuredEvents()` passes the forced function's arguments to the caller to decode as the document. Only the byte cap applies to those arguments.
 
 One streamed response may open at most `RequestLimits::MAX_TOOL_CALLS_PER_RESPONSE` (1024) tool calls; this is fixed, not a constructor limit. Past it, the providers that keep per-call state while streaming (OpenAI-compatible and its subclasses, Responses, and Anthropic, where every content block counts) stop reading, cancel the response and yield `Finish(Error)` with raw reason `tool_call_overflow`, so the agent ends the run `Error` and runs none of the calls. `StreamProjector` (and so `stream()`) also keeps at most that many calls and then ends with an `Error` response.
 

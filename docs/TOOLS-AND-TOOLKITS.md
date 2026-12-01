@@ -643,7 +643,8 @@ A transport failure raises an `McpTransportException` with no previous exception
 HTTP client's message can quote the URL, including query-string tokens, or a whole header line.
 A header name or value holding CR, LF or NUL is refused before the request with an
 `McpTransportException` that names the method. The check covers the string headers sent with
-the request, including the session id.
+the request, including the session id. Send secrets in headers and keep them out of
+`McpServer::$url`, since a host may log the URL it configured.
 
 The redaction reaches what the client received. An id the client never received — a server
 that puts an `Mcp-Session-Id` on a reply the client does not read that header from, and then

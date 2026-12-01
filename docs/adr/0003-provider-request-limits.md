@@ -100,3 +100,10 @@ Known limits of the Gemini image check:
   pin does not apply and the proxy's own egress rules decide what is reachable.
 - The 30 s total limit is per hop, not for the whole download, so a download with 3 redirects can
   take up to 120 s.
+
+## Addendum (0.21.0)
+
+Since 0.21.0, a streamed 4xx throws a status-only `ClientHttpStatusException` and a streamed 5xx
+throws a status-only `ServerHttpStatusException`. The agent reads a bounded part of a 4xx body
+for its `API response:` line and then cancels the response. See [Upgrading to 0.21.0](../UPGRADING.md#upgrading-to-0210).
+Since 0.22.0, the agent cancels a streamed 5xx without reading its body.
