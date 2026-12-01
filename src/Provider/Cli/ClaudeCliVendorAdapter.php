@@ -23,9 +23,10 @@ use CarmeloSantana\PHPAgents\Provider\Usage;
  * is flattened into a single prompt on stdin; Coqui's own toolkits and safety
  * model stay in control of the turn.
  *
- * Auth is delegated entirely to the user's existing `claude` install (API key or
- * `claude setup-token`). We never drive a claude.ai subscription login, which
- * Anthropic's terms reserve for approved integrations.
+ * The default mode (`--bare`) authenticates only through `ANTHROPIC_API_KEY` or
+ * `apiKeyHelper`. Subscription mode uses the login the Claude binary manages in
+ * its config directory. The host must never collect or store those credentials.
+ * See https://code.claude.com/docs/en/legal-and-compliance (2026-12-01).
  */
 final class ClaudeCliVendorAdapter implements CliVendorAdapterInterface
 {
@@ -33,6 +34,7 @@ final class ClaudeCliVendorAdapter implements CliVendorAdapterInterface
 
     public function __construct(
         private readonly string $binary = 'claude',
+        private readonly bool $subscription = false,
     ) {}
 
     public function binaryName(): string
@@ -53,7 +55,7 @@ final class ClaudeCliVendorAdapter implements CliVendorAdapterInterface
             '-p',
             '--tools', '',
             '--strict-mcp-config',
-            '--bare',
+            ...($this->subscription ? ['--setting-sources', ''] : ['--bare']),
             '--no-session-persistence',
         ];
 
