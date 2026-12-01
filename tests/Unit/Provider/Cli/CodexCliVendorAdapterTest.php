@@ -66,6 +66,20 @@ test('Codex parses the recorded structured result and usage', function () {
         ->and($response->usage->reasoningTokens)->toBe(0);
 });
 
+test('Codex uses the final agent message for the complete result', function () {
+    $adapter = new CodexCliVendorAdapter();
+    $output = <<<'JSONL'
+{"type":"item.completed","item":{"type":"agent_message","text":"Checking…"}}
+{"type":"item.completed","item":{"type":"agent_message","text":"{\"ok\":true}"}}
+{"type":"turn.completed","usage":{"input_tokens":4,"output_tokens":2}}
+JSONL;
+    $carry = [];
+
+    expect($adapter->parseResult(new CliProcessResult(0, $output), '')->content)->toBe('{"ok":true}')
+        ->and($adapter->parseChunk(new CliProcessChunk($output, isLast: true), '', $carry)->content)
+        ->toBe('Checking…{"ok":true}');
+});
+
 test('Codex streams the recorded item once across seven-byte fragments', function () {
     $adapter = new CodexCliVendorAdapter();
     $output = file_get_contents(__DIR__ . '/../../../Fixtures/cli/codex-exec-structured.jsonl');

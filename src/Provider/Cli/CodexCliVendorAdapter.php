@@ -72,12 +72,22 @@ final class CodexCliVendorAdapter implements CliVendorAdapterInterface
         $carry = [];
         $chunk = new CliProcessChunk($result->stdout, true, $result->exitCode, $result->stderr);
 
-        return $this->parseChunk($chunk, $model, $carry)
+        return $this->parseEvents($chunk, $model, $carry, finalMessageOnly: true)
             ?? throw new \RuntimeException('Codex CLI did not return a completed turn.');
     }
 
     public function parseChunk(CliProcessChunk $chunk, string $model, array &$carry): ?Response
     {
+        return $this->parseEvents($chunk, $model, $carry, finalMessageOnly: false);
+    }
+
+    /** @param array<string, mixed> $carry */
+    private function parseEvents(
+        CliProcessChunk $chunk,
+        string $model,
+        array &$carry,
+        bool $finalMessageOnly,
+    ): ?Response {
         $buffer = $carry['buffer'] ?? '';
         $lines = explode("\n", (is_string($buffer) ? $buffer : '') . $chunk->content);
         $carry['buffer'] = $chunk->isLast ? '' : array_pop($lines);
@@ -96,7 +106,7 @@ final class CodexCliVendorAdapter implements CliVendorAdapterInterface
                 case 'item.completed':
                     $item = $event['item'] ?? null;
                     if (is_array($item) && ($item['type'] ?? null) === 'agent_message' && is_string($item['text'] ?? null)) {
-                        $content .= $item['text'];
+                        $content = $finalMessageOnly ? $item['text'] : $content . $item['text'];
                     }
                     break;
                 case 'turn.completed':
