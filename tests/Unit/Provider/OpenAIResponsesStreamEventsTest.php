@@ -245,6 +245,21 @@ test('streamEvents drops a call whose arguments are not a JSON object and finish
         ->and($finish->rawReason)->toBe('completed');
 })->with(fn() => ['truncated' => ['{"a":'], 'array' => ['[1,2]'], 'scalar' => ['42'], 'nested past the depth cap' => [str_repeat('{"a":', 65) . '1' . str_repeat('}', 65)]]);
 
+test('streamEvents still drops a malformed call named structured_output', function () {
+    $arguments = '{"a":';
+    $events = responsesStreamEvents([
+        responsesCallAdded(0, 'call_1', 'structured_output'),
+        responsesArgsDelta(0, $arguments),
+        responsesCallDone(0, 'call_1', 'structured_output', $arguments),
+        responsesCompleted(),
+    ]);
+    $finish = $events[array_key_last($events)];
+
+    expect(array_filter($events, fn(object $e) => $e instanceof ToolInputEnd))->toBeEmpty()
+        ->and($finish)->toBeInstanceOf(Finish::class)
+        ->and($finish->reason)->toBe(ProviderFinishReason::Error);
+});
+
 test('streamEvents ends a call that never got its done item when the response completes', function () {
     $events = responsesStreamEvents([
         responsesCallAdded(0, 'call_1', 'get_weather'),

@@ -326,6 +326,54 @@ test('the Responses stream drops text and other calls, and needs the forced call
         ->and($events[0]->reason)->toBe(ProviderFinishReason::Error);
 });
 
+test('Responses structuredEvents streams forced arguments it cannot decode and finishes Stop', function (string $arguments, bool $includeDone) {
+    $data = fn(array $e): string => 'data: ' . json_encode($e) . "\n\n";
+    $body = $data(['type' => 'response.output_item.added', 'output_index' => 0, 'item' => ['type' => 'function_call', 'call_id' => 'c0', 'name' => 'structured_output', 'arguments' => '']])
+        . $data(['type' => 'response.function_call_arguments.delta', 'output_index' => 0, 'delta' => $arguments]);
+    if ($includeDone) {
+        $body .= $data(['type' => 'response.output_item.done', 'output_index' => 0, 'item' => ['type' => 'function_call', 'call_id' => 'c0', 'name' => 'structured_output', 'arguments' => $arguments]]);
+    }
+    $body .= $data(['type' => 'response.completed', 'response' => ['model' => 'm-v', 'status' => 'completed']]);
+    $client = new MockHttpClient([new MockResponse($body, ['http_code' => 200])]);
+
+    $events = ssDrain((new OpenAIResponsesProvider(model: 'm', httpClient: $client))->structuredEvents([new UserMessage('hi')], SS_BARE));
+    $deltas = array_filter($events, fn(object $e) => $e instanceof StructuredDelta);
+    $finishes = array_filter($events, fn(object $e) => $e instanceof Finish);
+    $finish = $events[array_key_last($events)];
+
+    expect(implode('', array_map(fn(StructuredDelta $e) => $e->delta, $deltas)))->toBe($arguments)
+        ->and($finishes)->toHaveCount(1)
+        ->and($finish)->toBeInstanceOf(Finish::class)
+        ->and($finish->reason)->toBe(ProviderFinishReason::Stop)
+        ->and($finish->rawReason)->toBe('completed');
+})->with([
+    'malformed' => ['{"a":'],
+    '64 levels' => [str_repeat('{"a":', 64) . '1' . str_repeat('}', 64)],
+    '65 levels' => [str_repeat('{"a":', 65) . '1' . str_repeat('}', 65)],
+])->with([
+    'output_item.done' => [true],
+    'completed only' => [false],
+]);
+
+test('Responses structuredEvents still finishes Error when the forced arguments pass the byte cap', function () {
+    $data = fn(array $e): string => 'data: ' . json_encode($e) . "\n\n";
+    $arguments = '{"answer":"hi"}';
+    $body = $data(['type' => 'response.output_item.added', 'output_index' => 0, 'item' => ['type' => 'function_call', 'call_id' => 'c0', 'name' => 'structured_output', 'arguments' => '']])
+        . $data(['type' => 'response.function_call_arguments.delta', 'output_index' => 0, 'delta' => $arguments])
+        . $data(['type' => 'response.output_item.done', 'output_index' => 0, 'item' => ['type' => 'function_call', 'call_id' => 'c0', 'name' => 'structured_output', 'arguments' => $arguments]])
+        . $data(['type' => 'response.completed', 'response' => ['model' => 'm-v', 'status' => 'completed']]);
+    $client = new MockHttpClient([new MockResponse($body, ['http_code' => 200])]);
+    $provider = (new OpenAIResponsesProvider(model: 'm', httpClient: $client))
+        ->withRequestLimits(new RequestLimits(maxToolArgumentBytes: 8));
+
+    $events = ssDrain($provider->structuredEvents([new UserMessage('hi')], SS_BARE));
+    $finish = $events[array_key_last($events)];
+
+    expect($finish)->toBeInstanceOf(Finish::class)
+        ->and($finish->reason)->toBe(ProviderFinishReason::Error)
+        ->and(array_filter($events, fn(object $e) => $e instanceof StructuredDelta))->toBeEmpty();
+});
+
 test('Anthropic streams the instructed JSON for a schema native structured outputs cannot take', function (string $schema) {
     $client = new SsClient('anthropic', 'structured_output');
     $provider = new AnthropicProvider(model: 'm', httpClient: $client->client);
