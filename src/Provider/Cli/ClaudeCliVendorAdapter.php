@@ -11,6 +11,8 @@ use CarmeloSantana\PHPAgents\Contract\MessageInterface;
 use CarmeloSantana\PHPAgents\Enum\ModelCapability;
 use CarmeloSantana\PHPAgents\Enum\ProviderFinishReason;
 use CarmeloSantana\PHPAgents\Enum\Role;
+use CarmeloSantana\PHPAgents\Exception\CliAuthException;
+use CarmeloSantana\PHPAgents\Exception\PlanLimitException;
 use CarmeloSantana\PHPAgents\Provider\Response;
 use CarmeloSantana\PHPAgents\Provider\Usage;
 
@@ -105,11 +107,7 @@ final class ClaudeCliVendorAdapter implements CliVendorAdapterInterface
         // The CLI may exit non-zero yet still emit a structured result (e.g.
         // "Not logged in"). Prefer the JSON's own error message when present.
         if (is_array($data) && ($data['is_error'] ?? false) === true) {
-            $message = is_string($data['result'] ?? null) && $data['result'] !== ''
-                ? $data['result']
-                : 'claude CLI reported an error.';
-
-            throw new \RuntimeException("claude CLI error: {$message}");
+            throw $this->classifyError(is_string($data['result'] ?? null) ? $data['result'] : '');
         }
 
         if (!$result->isSuccess() && !is_array($data)) {
@@ -394,11 +392,7 @@ final class ClaudeCliVendorAdapter implements CliVendorAdapterInterface
     private function parseResultEvent(array $event, string $model, array &$carry): Response
     {
         if (($event['is_error'] ?? false) === true) {
-            $message = is_string($event['result'] ?? null) && $event['result'] !== ''
-                ? $event['result']
-                : 'claude CLI reported an error.';
-
-            throw new \RuntimeException("claude CLI error: {$message}");
+            throw $this->classifyError(is_string($event['result'] ?? null) ? $event['result'] : '');
         }
 
         // The result event restates the full text; only use it as a fallback when
@@ -413,6 +407,27 @@ final class ClaudeCliVendorAdapter implements CliVendorAdapterInterface
             model: is_string($event['model'] ?? null) && $event['model'] !== '' ? $event['model'] : $model,
             usage: $this->extractUsage(is_array($event['usage'] ?? null) ? $event['usage'] : null),
         );
+    }
+
+    private function classifyError(string $text): \RuntimeException
+    {
+        if (!$this->subscription) {
+            $message = $text !== '' ? $text : 'claude CLI reported an error.';
+
+            return new \RuntimeException("claude CLI error: {$message}");
+        }
+
+        if (preg_match('/not logged in|please run \/login|invalid api key|authentication/i', $text) === 1) {
+            return new CliAuthException('Claude');
+        }
+
+        if (preg_match('/usage limit|limit reached|rate limit/i', $text) === 1) {
+            $resetsAt = preg_match('/\|(\d{9,11})$/', $text, $matches) === 1 ? (int) $matches[1] : null;
+
+            return new PlanLimitException('Claude', $resetsAt);
+        }
+
+        return new \RuntimeException('Claude CLI reported an error.');
     }
 
     /**
