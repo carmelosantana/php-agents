@@ -9,7 +9,7 @@
 #   ./scripts/ci-test.sh --install    # Install deps first, then run checks
 #
 # Installs dependencies automatically when vendor/ is missing (a fresh worktree).
-# Every run ends with Pest's "Tests:" summary line (when tests ran) and EXIT=<code>.
+# Every run except --help ends with Pest's "Tests:" summary line (when tests ran) and EXIT=<code>.
 
 set -euo pipefail
 
@@ -102,10 +102,11 @@ main() {
                 echo "  --install    Run composer install before tests"
                 echo ""
                 echo "composer install also runs automatically when vendor/ is missing."
-                echo "Every run ends with the Pest 'Tests:' summary line and EXIT=<code>."
+                echo "Every run except --help ends with the Pest 'Tests:' summary line and EXIT=<code>."
                 echo ""
                 echo "Mirrors the GitHub Actions CI pipeline locally."
                 echo "Runs: composer test, composer lint, composer analyse"
+                trap - EXIT
                 exit 0
                 ;;
             *)
