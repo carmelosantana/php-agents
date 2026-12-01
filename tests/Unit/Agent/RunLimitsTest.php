@@ -370,6 +370,62 @@ test('maxResponseBytes counts content blocks that repeat the streamed text and t
         ->and($output->content)->toBe($text);
 });
 
+test('maxResponseBytes counts a text block that differs from the streamed text in full', function () {
+    $blocks = [['type' => 'text', 'text' => str_repeat('b', 2_000)]];
+    $provider = new RunLimitsScriptedProvider([fn(): array => [
+        new Response(content: str_repeat('a', 2_000), finishReason: ProviderFinishReason::Stop, model: 'test-model', contentBlocks: $blocks),
+    ]]);
+    $agent = new RunLimitsTestAgent(provider: $provider, runLimits: new RunLimits(maxResponseBytes: 3_000));
+
+    $output = $agent->run(new UserMessage('Hi'));
+
+    expect($output->finishReason)->toBe(AgentFinishReason::BudgetExhausted)
+        ->and($output->content)->toBe('Response size limit reached.');
+});
+
+test('maxResponseBytes counts a thinking block that differs from the streamed reasoning in full', function () {
+    $blocks = [['type' => 'thinking', 'thinking' => str_repeat('u', 2_000)]];
+    $provider = new RunLimitsScriptedProvider([fn(): array => [
+        new Response(content: '', finishReason: ProviderFinishReason::Stop, model: 'test-model', reasoning: str_repeat('t', 2_000)),
+        new Response(content: 'ok', finishReason: ProviderFinishReason::Stop, model: 'test-model', contentBlocks: $blocks),
+    ]]);
+    $agent = new RunLimitsTestAgent(provider: $provider, runLimits: new RunLimits(maxResponseBytes: 3_000));
+
+    $output = $agent->run(new UserMessage('Hi'));
+
+    expect($output->finishReason)->toBe(AgentFinishReason::BudgetExhausted)
+        ->and($output->content)->toBe('Response size limit reached.');
+});
+
+test('maxResponseBytes counts a tool_use block whose input differs from its streamed call in full', function () {
+    $call = new ToolCall('c', 'first', ['payload' => str_repeat('p', 2_000)]);
+    $blocks = [['type' => 'tool_use', 'id' => 'c', 'name' => 'first', 'input' => ['payload' => str_repeat('q', 2_000)]]];
+    $provider = new RunLimitsScriptedProvider([
+        fn(): array => [new Response(content: '', finishReason: ProviderFinishReason::ToolUse, toolCalls: [$call], model: 'test-model', contentBlocks: $blocks)],
+        runLimitsTextRound('ok'),
+    ]);
+    $agent = new RunLimitsTestAgent(provider: $provider, runLimits: new RunLimits(maxResponseBytes: 3_000));
+
+    $output = $agent->run(new UserMessage('Hi'));
+
+    expect($output->finishReason)->toBe(AgentFinishReason::BudgetExhausted);
+});
+
+test('maxResponseBytes does not credit a tool_use block against another call', function () {
+    $arguments = ['payload' => str_repeat('p', 1_500)];
+    $calls = [new ToolCall('c1', 'first', $arguments), new ToolCall('c2', 'second', ['payload' => str_repeat('q', 1_500)])];
+    $blocks = [['type' => 'tool_use', 'id' => 'c3', 'name' => 'first', 'input' => $arguments]];
+    $provider = new RunLimitsScriptedProvider([
+        fn(): array => [new Response(content: '', finishReason: ProviderFinishReason::ToolUse, toolCalls: $calls, model: 'test-model', contentBlocks: $blocks)],
+        runLimitsTextRound('ok'),
+    ]);
+    $agent = new RunLimitsTestAgent(provider: $provider, runLimits: new RunLimits(maxResponseBytes: 4_200));
+
+    $output = $agent->run(new UserMessage('Hi'));
+
+    expect($output->finishReason)->toBe(AgentFinishReason::BudgetExhausted);
+});
+
 test('maxResponseBytes counts a tool_use block that repeats the streamed tool input once', function () {
     $arguments = ['payload' => str_repeat('p', 3_000)];
     $blocks = [['type' => 'tool_use', 'id' => 'c', 'name' => 'first', 'input' => (object) $arguments]];
