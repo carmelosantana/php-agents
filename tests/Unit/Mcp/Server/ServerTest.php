@@ -271,3 +271,92 @@ it('returns a handler array as structured content and text when the tool declare
         ->and(json_decode($reply['result']['content'][0]['text'], true, flags: JSON_THROW_ON_ERROR))
         ->toBe($reply['result']['structuredContent']);
 });
+
+it('a tool result over maxResultBytes is an error result', function (?array $outputSchema): void {
+    $registry = new ToolRegistry();
+    $registry->add(new Tool(
+        'blob',
+        'Large result',
+        ['type' => 'object'],
+        fn () => ['blob' => str_repeat('x', 2_000)],
+        outputSchema: $outputSchema,
+        profiles: ['core'],
+    ));
+
+    $reply = mcpDispatch(new Server($registry, maxResultBytes: 1_000), 'tools/call', ['name' => 'blob']);
+
+    expect($reply['result'])->toBe([
+        'content' => [['type' => 'text', 'text' => 'tool result too large']],
+        'isError' => true,
+    ]);
+})->with([
+    'text only' => [null],
+    'structured content' => [['type' => 'object']],
+]);
+
+it('a tool result at the limit is returned', function (int $limit): void {
+    $registry = new ToolRegistry();
+    $registry->add(new Tool('blob', 'Small result', ['type' => 'object'], fn () => 'small', profiles: ['core']));
+
+    $reply = mcpDispatch(new Server($registry, maxResultBytes: $limit), 'tools/call', ['name' => 'blob']);
+
+    expect($reply['result'])->toBe([
+        'content' => [['type' => 'text', 'text' => '"small"']],
+        'isError' => false,
+    ]);
+})->with([
+    'exactly at the limit' => 7,
+    'below the limit' => 1_000,
+]);
+
+it('rejects a nonpositive tool result limit', function (int $limit): void {
+    expect(fn () => new Server(new ToolRegistry(), maxResultBytes: $limit))->toThrow(\InvalidArgumentException::class);
+})->with([0, -1]);
+
+it('a ToolError whose data cannot be encoded is contained', function (mixed $data): void {
+    $registry = new ToolRegistry();
+    $registry->add(new Tool('task', 'Task actions', ['type' => 'object'], function () use ($data): never {
+        throw new ToolError('Task failed', -32001, $data);
+    }, profiles: ['core']));
+
+    $reply = mcpDispatch(new Server($registry), 'tools/call', ['name' => 'task']);
+
+    expect($reply['result']['isError'])->toBeTrue()
+        ->and($reply['result']['content'])->toBe([['type' => 'text', 'text' => 'Task failed']])
+        ->and(array_keys($reply['result']['structuredContent']))->toBe(['code', 'message'])
+        ->and($reply['result']['structuredContent'])->toBe(['code' => -32001, 'message' => 'Task failed']);
+})->with([
+    'invalid UTF-8' => [["\xB1\x31"]],
+    'excessive depth' => [array_reduce(range(1, 600), static fn ($value) => [$value], 'leaf')],
+    'nonfinite number' => [[NAN]],
+]);
+
+it('a handler result that cannot be encoded is contained', function (): void {
+    $registry = new ToolRegistry();
+    $registry->add(new Tool('task', 'Task actions', ['type' => 'object'], fn () => ["\xB1\x31"], profiles: ['core']));
+
+    $reply = mcpDispatch(new Server($registry), 'tools/call', ['name' => 'task']);
+
+    expect($reply['result'])->toBe([
+        'content' => [['type' => 'text', 'text' => 'tool failed']],
+        'isError' => true,
+    ]);
+});
+
+it('contains encoding failures in the finished tool reply', function (\Closure $handler, ?array $outputSchema): void {
+    $registry = new ToolRegistry();
+    $registry->add(new Tool('task', 'Task actions', ['type' => 'object'], $handler, $outputSchema, profiles: ['core']));
+
+    $reply = mcpDispatch(new Server($registry), 'tools/call', ['name' => 'task']);
+
+    expect($reply['result']['isError'])->toBeTrue()
+        ->and(strlen($reply['result']['content'][0]['text']))->toBe(strlen('tool failed'))
+        ->and($reply['result']['content'])->toBe([['type' => 'text', 'text' => 'tool failed']])
+        ->and($reply['result'])->not->toHaveKey('structuredContent');
+})->with([
+    'invalid error message' => [static fn () => throw new ToolError("\xB1\x31"), null],
+    'structured content exceeds depth only inside the reply' => [
+        static fn () => array_reduce(range(1, 511), static fn ($value) => [$value], 'leaf'),
+        ['type' => 'array'],
+    ],
+]);

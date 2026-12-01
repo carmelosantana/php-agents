@@ -65,3 +65,10 @@ none of them can set the URL or replace the client.
 - A refusal streamed as text on an OpenAI-compatible server arrives as `StructuredDelta` followed
   by `Finish(Refusal)`; only `Finish(Stop)` marks a document.
 - Request-building changes to `structured()` apply to `structuredEvents()` with no second edit.
+
+## Addendum (0.22.0)
+
+On Responses, `structuredEvents()` yields `Finish(Stop)` when the forced function call completes
+within `maxToolArgumentBytes`, regardless of the arguments' JSON validity or depth. The caller
+decodes the arguments as on the other providers. A completed forced call whose arguments exceed
+`maxToolArgumentBytes` ends with `Finish(Error)`.

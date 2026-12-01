@@ -7,6 +7,7 @@ use CarmeloSantana\PHPAgents\Message\UserMessage;
 use CarmeloSantana\PHPAgents\Provider\OpenAICompatibleProvider;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Contracts\HttpClient\ResponseInterface;
 
 final class StreamErrorTestAgent extends AbstractAgent
 {
@@ -34,6 +35,31 @@ test('a streamed 401 keeps the API error message in the agent output', function 
     expect($output->content)->toContain('401')
         ->and($output->content)->toContain('invalid x-api-key');
 });
+
+test('a streamed 5xx is cancelled after the agent reports it', function (int $status) {
+    $client = new class (static fn() => new MockResponse('{"error":{"message":"overloaded"}}', [
+        'http_code' => $status,
+        'response_headers' => ['Content-Type: application/json'],
+    ])) extends MockHttpClient {
+        public ?ResponseInterface $issued = null;
+
+        public function request(string $method, string $url, array $options = []): ResponseInterface
+        {
+            return $this->issued = parent::request($method, $url, $options);
+        }
+    };
+    $provider = new OpenAICompatibleProvider(
+        model: 'test-model',
+        baseUrl: 'https://api.example.test/v1',
+        httpClient: $client,
+    );
+
+    $output = (new StreamErrorTestAgent(provider: $provider))->run(new UserMessage('Hi'));
+
+    expect($output->content)->toContain((string) $status)
+        ->and($output->content)->not->toContain('overloaded')
+        ->and($client->issued?->getInfo('canceled'))->toBeTrue();
+})->with([500, 503]);
 
 test('a stream error event reaches the agent output and agent.error sanitised and bounded', function () {
     $sse = 'data: ' . json_encode(['type' => 'response.output_text.delta', 'delta' => 'Partial']) . "\n\n"

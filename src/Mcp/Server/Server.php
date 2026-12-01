@@ -12,7 +12,12 @@ final readonly class Server
         private ToolRegistry $registry,
         private string $name = 'kanboard-mcp-php',
         private string $version = '0.1.0',
-    ) {}
+        private int $maxResultBytes = 16_777_216,
+    ) {
+        if ($maxResultBytes < 1) {
+            throw new \InvalidArgumentException('maxResultBytes must be positive');
+        }
+    }
 
     /**
      * Decode a single request, preserving the distinction between JSON objects and arrays.
@@ -32,6 +37,7 @@ final readonly class Server
 
     /**
      * Return a JSON-RPC response, or null for a notification.
+     * Tool-call replies are checked for JSON encoding before they are returned.
      *
      * @param array<array-key, mixed> $msg
      * @return array<string, mixed>|null
@@ -115,23 +121,37 @@ final readonly class Server
         try {
             $output = ($tool->handler)(self::normalizeArguments((array) $args), $ctx);
             $text = json_encode($output, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            if (strlen($text) > $this->maxResultBytes) {
+                return $this->result($id, $this->toolResult('tool result too large', true));
+            }
+
+            $result = $this->toolResult($text, false);
+            if ($tool->outputSchema !== null && is_array($output)) {
+                $result['structuredContent'] = $output;
+            }
         } catch (ToolError $e) {
             $result = $this->toolResult($e->getMessage(), true);
             if ($e->errorCode !== null) {
-                $result['structuredContent'] = ['code' => $e->errorCode, 'message' => $e->getMessage(), 'data' => $e->data];
+                $result['structuredContent'] = ['code' => $e->errorCode, 'message' => $e->getMessage()];
+                try {
+                    json_encode($e->data, JSON_THROW_ON_ERROR);
+                    $result['structuredContent']['data'] = $e->data;
+                } catch (\Throwable) {
+                    // Keep the error code and message if its data cannot be encoded.
+                }
             }
-
-            return $this->result($id, $result);
         } catch (\Throwable) {
             return $this->result($id, $this->toolResult('tool failed', true));
         }
 
-        $result = $this->toolResult($text, false);
-        if ($tool->outputSchema !== null && is_array($output)) {
-            $result['structuredContent'] = $output;
+        $reply = $this->result($id, $result);
+        try {
+            json_encode($reply, JSON_THROW_ON_ERROR);
+        } catch (\Throwable) {
+            return $this->result($id, $this->toolResult('tool failed', true));
         }
 
-        return $this->result($id, $result);
+        return $reply;
     }
 
     /**

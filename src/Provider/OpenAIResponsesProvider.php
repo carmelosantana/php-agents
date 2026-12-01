@@ -70,6 +70,17 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
 
     public function streamEvents(array $messages, array $tools = [], array $options = []): iterable
     {
+        return $this->streamDocument($messages, $tools, $options, null);
+    }
+
+    /**
+     * @param MessageInterface[] $messages
+     * @param ToolInterface[] $tools
+     * @param array<string, mixed> $options
+     * @return \Generator<int, StreamEvent, mixed, void>
+     */
+    private function streamDocument(array $messages, array $tools, array $options, ?string $documentCall): \Generator
+    {
         $operation = $this->usageOperation($options, 'stream');
         $tools = $this->trimToolsToLimit($tools, self::OPENAI_MAX_TOOLS, 'openai-responses', '/responses');
 
@@ -89,7 +100,7 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
 
         try {
             $response = $this->httpClient->request('POST', "{$this->baseUrl}/responses", $requestOptions);
-            foreach (self::cancelOnAbandon($response, $this->readStreamEvents($response, $responseId, $usage)) as $event) {
+            foreach (self::cancelOnAbandon($response, $this->readStreamEvents($response, $responseId, $usage, $documentCall)) as $event) {
                 if ($event instanceof Finish) {
                     $finished = true;
                     $this->reportResponseUsage($operation, $start, $response, $responseId, $event->model, $event->usage ?? $usage, $event->reason);
@@ -105,11 +116,11 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
     }
 
     /**
-     * The events of the response streamEvents() requested; cancelOnAbandon() closes it.
+     * Reads the response events. cancelOnAbandon() closes the response.
      *
      * @return \Generator<int, StreamEvent, mixed, void>
      */
-    private function readStreamEvents(ResponseInterface $response, ?string &$responseId, ?Usage &$usage): \Generator
+    private function readStreamEvents(ResponseInterface $response, ?string &$responseId, ?Usage &$usage, ?string $documentCall): \Generator
     {
         // Events, in the order they arrive:
         //   response.output_text.delta | response.refusal.delta → TextDelta (a refusal makes the
@@ -233,7 +244,7 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
 
                     $call['ended'] = true;
                     $calls[$position] = $call;
-                    $end = $this->endToolInput($position, $call, isset($overCap[$position]));
+                    $end = $this->endToolInput($position, $call, isset($overCap[$position]), $documentCall);
                     if ($end === null) {
                         $invalidArguments = true;
                     } else {
@@ -266,7 +277,7 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
                         if ($call['ended']) {
                             continue;
                         }
-                        $end = $this->endToolInput($position, $call, isset($overCap[$position]));
+                        $end = $this->endToolInput($position, $call, isset($overCap[$position]), $documentCall);
                         if ($end === null) {
                             $invalidArguments = true;
                         } else {
@@ -319,9 +330,13 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
      * are not a JSON object or passed the byte cap while streaming ($overCap). Empty or
      * whitespace arguments decode as `{}`.
      *
+     * The forced function of `structuredEvents()` is never executed: its arguments are the
+     * document the caller decodes, so they are not decoded here and its `ToolInputEnd` carries
+     * no arguments.
+     *
      * @param array{id: string, name: string, arguments: string, ended: bool} $call
      */
-    private function endToolInput(int $position, array $call, bool $overCap = false): ?ToolInputEnd
+    private function endToolInput(int $position, array $call, bool $overCap = false, ?string $documentCall = null): ?ToolInputEnd
     {
         if ($overCap) {
             $this->logger?->debug('Tool {tool} arguments passed the {max}-byte cap; the call is dropped', [
@@ -330,6 +345,10 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
             ]);
 
             return null;
+        }
+
+        if ($documentCall !== null && $call['name'] === $documentCall) {
+            return new ToolInputEnd($position, $call['id'], $call['name'], []);
         }
 
         $arguments = ToolArguments::decode($call['arguments'], $this->requestLimits);
@@ -396,10 +415,11 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
         }
         [$toolName, $options] = $request;
         $options[UsageReport::OPERATION_OPTION] = 'structured_stream';
+        $name = is_scalar($toolName) ? (string) $toolName : '';
 
         return StructuredStream::fromFunction(
-            $this->streamEvents($messages, [], $options),
-            is_scalar($toolName) ? (string) $toolName : '',
+            $this->streamDocument($messages, [], $options, $name),
+            $name,
         );
     }
 

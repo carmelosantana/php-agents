@@ -312,3 +312,10 @@ Known limits:
 - A tool that is already running is not interrupted by a cancel.
 - Text and reasoning block ids, citations and cost are not events yet; they can be added later as
   new event types without breaking anything.
+
+## Addendum (0.21.0)
+
+Since 0.21.0, a streamed 4xx throws a status-only `ClientHttpStatusException` and a streamed 5xx
+throws a status-only `ServerHttpStatusException`. The agent reads a bounded part of a 4xx body
+for its `API response:` line and then cancels the response. See [Upgrading to 0.21.0](../UPGRADING.md#upgrading-to-0210).
+Since 0.22.0, the agent cancels a streamed 5xx without reading its body.

@@ -639,15 +639,12 @@ trimmed or split, and the match is literal: a credential the server decodes, enc
 otherwise transforms before echoing it — `user:pass` from `Basic dXNlcjpwYXNz`, say — is not
 removed. Treat these messages as untrusted text even so, and log them on that footing.
 
-The `McpTransportException` for a transport failure keeps the HTTP client's exception as its
-previous, and that message can quote the URL or the host — a query-string token in the URL
-included, so keep secrets out of `McpServer::$url` if you log exception chains. A header name or
-value holding CR, LF or NUL — a token read from a file with its trailing newline, say — is
-refused before the request with an `McpTransportException` that names the method alone and has
-no previous, because the HTTP client's own refusal quotes the whole header line. That check
-reads header values as strings, as `McpServer::$headers`' `array<string, string>` documents. A
-value given as an array is outside it: `['Authorization' => ["Bearer sk-live-123\n"]]` gets past
-the check, and the HTTP client's refusal, quoting the whole header line, is chained again.
+A transport failure raises an `McpTransportException` with no previous exception because the
+HTTP client's message can quote the URL, including query-string tokens, or a whole header line.
+A header name or value holding CR, LF or NUL is refused before the request with an
+`McpTransportException` that names the method. The check covers the string headers sent with
+the request, including the session id. Send secrets in headers and keep them out of
+`McpServer::$url`, since a host may log the URL it configured.
 
 The redaction reaches what the client received. An id the client never received — a server
 that puts an `Mcp-Session-Id` on a reply the client does not read that header from, and then

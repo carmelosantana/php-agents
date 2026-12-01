@@ -48,24 +48,11 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * own message does quote the URL — symfony/http-client v8.1.7 raises "Idle timeout reached
  * for "<url>"." — and reason() below returns none of it.
  *
- * The McpTransportException for a transport failure keeps the client's exception as its
- * previous, though, and a host that logs the chain logs that message too. Measured through
- * McpClient: for a refused port CurlHttpClient's reads "Failed to connect to 127.0.0.1 port 1
- * after 0 ms: Couldn't connect to server for "http://127.0.0.1:1/mcp"." and for an
- * unresolvable host NativeHttpClient's reads "Could not resolve host "nonexistent.invalid"."
- * — the URL or the host, and a query-string token in McpServer::$url reached it through
- * either client. For a refused port, an unresolvable host, an idle timeout and the byte cap,
- * with either client, no previous named a header. A header name or value holding CR, LF or
- * NUL is refused differently: the client raises "Invalid header: CR/LF/NUL found in "<the
- * whole header line>"." before any request, so post() refuses such a header itself, before
- * calling the client, with an McpTransportException that names the method alone and has no
- * previous (spec §2, amendment 16, 2026-09-24). It checks every header post() sends whose
- * value is a string, as McpServer::$headers' `array<string, string>` documents, the session
- * id included. An array value is outside what it covers: measured, the value
- * `["Bearer sk-live-123\n"]` passes it with PHP's "Array to string conversion" warning,
- * and the previous then reads "Invalid header: CR/LF/NUL found in "Authorization: Bearer
- * sk-live-123\n".". A Stringable object is converted by the check and refused when its
- * string holds CR, LF or NUL, and a plain object makes the check itself throw PHP's Error.
+ * Transport failures have no previous exception because the HTTP client's message can
+ * quote the URL, including query-string tokens, or a whole header line. Before calling
+ * the client, post() checks the names and values of all string headers it sends,
+ * including the session id. A header name or value holding CR, LF or NUL raises
+ * an McpTransportException that names the method.
  *
  * Neither this class nor HttpReply builds an McpRpcException. That exception splices the
  * server's own error text into its message, and a server can echo a configured header
@@ -130,7 +117,7 @@ final class HttpExchange
             $responseHeaders = $response->getHeaders(false);
             $content = $response->getContent(false);
         } catch (TransportExceptionInterface $e) {
-            throw new McpTransportException(self::reason($method, $e, $exceeded, $max), 0, $e);
+            throw new McpTransportException(self::reason($method, $e, $exceeded, $max));
         }
 
         if (strlen($content) > $max) {

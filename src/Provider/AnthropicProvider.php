@@ -33,6 +33,8 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 final class AnthropicProvider extends AbstractProvider implements StructuredStreaming
 {
     private const MODELS_MAX_PAGES = 10;
+    private const MODELS_MAX_PAGE_BYTES = 2_097_152;
+    private const MODELS_MAX_COUNT = 5_000;
 
     private const string STRUCTURED_NATIVE = 'native';
     private const string STRUCTURED_INSTRUCTED = 'instructed';
@@ -992,12 +994,20 @@ final class AnthropicProvider extends AbstractProvider implements StructuredStre
                 $response = $this->httpClient->request('GET', "{$this->baseUrl}/models", [...$this->requestLimits->apply([
                     'headers' => $this->headers(),
                     'query' => $query,
+                    'on_progress' => static function (int $downloaded): void {
+                        if ($downloaded > self::MODELS_MAX_PAGE_BYTES) {
+                            throw ProviderException::requestRefused(sprintf('models page exceeded %d bytes', self::MODELS_MAX_PAGE_BYTES));
+                        }
+                    },
                 ]), 'timeout' => 10.0]);
 
                 $data = $this->decodeResponse($response);
 
                 foreach ($data['data'] ?? [] as $model) {
                     if (is_array($model) && is_string($model['id'] ?? null) && $model['id'] !== '') {
+                        if (count($models) >= self::MODELS_MAX_COUNT) {
+                            throw ProviderException::requestRefused(sprintf('models list exceeded %d models', self::MODELS_MAX_COUNT));
+                        }
                         $models[] = $this->mapApiModel($model);
                     }
                 }

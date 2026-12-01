@@ -75,7 +75,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 final class McpClient implements McpClientInterface
 {
-    public const CLIENT_VERSION = '0.21.0';
+    public const CLIENT_VERSION = '0.22.0';
 
     private const MAX_PAGES = 100;
 
@@ -114,6 +114,8 @@ final class McpClient implements McpClientInterface
     /** @var array<string, list<array{path: list<string>, header: string}>>|null tool name => x-mcp-header map, from the last listing */
     private ?array $paramHeaders = null;
 
+    private bool $listLimitExceeded = false;
+
     public function __construct(
         private readonly McpServer $server,
         HttpClientInterface $http,
@@ -127,10 +129,19 @@ final class McpClient implements McpClientInterface
         $tools = [];
         $paramHeaders = [];
         $cursor = null;
+        $listBytes = 0;
         for ($page = 0; $page < self::MAX_PAGES; $page++) {
-            $result = $this->call('tools/list', $cursor === null ? [] : ['cursor' => $cursor]);
+            [$result, $bodyBytes] = $this->call('tools/list', $cursor === null ? [] : ['cursor' => $cursor]);
+            $listBytes += $bodyBytes;
+            if ($listBytes > $this->server->maxListBytes) {
+                $this->listLimitExceeded = true;
+                throw new McpProtocolException(sprintf('MCP tools/list returned more than %d bytes.', $this->server->maxListBytes));
+            }
+
             // Read after call(), which is what settles the version on the first page.
             $modern = $this->session?->protocolVersion === McpServer::PROTOCOL_2026;
+            $pageTools = [];
+            $remainingTools = $this->server->maxListTools - count($tools);
             foreach (is_array($result['tools'] ?? null) ? $result['tools'] : [] as $raw) {
                 $definition = self::definition($raw);
                 if ($definition === null) {
@@ -143,11 +154,17 @@ final class McpClient implements McpClientInterface
                     }
                     $paramHeaders[$definition->name] = $map;
                 }
-                $tools[] = $definition;
+                if (count($pageTools) >= $remainingTools) {
+                    $this->listLimitExceeded = true;
+                    throw new McpProtocolException(sprintf('MCP tools/list returned more than %d tools.', $this->server->maxListTools));
+                }
+                $pageTools[] = $definition;
             }
+            array_push($tools, ...$pageTools);
             $next = $result['nextCursor'] ?? null;
             if (!is_string($next) || $next === '') {
                 $this->paramHeaders = $paramHeaders;
+                $this->listLimitExceeded = false;
 
                 return $tools;
             }
@@ -159,12 +176,12 @@ final class McpClient implements McpClientInterface
 
     public function callTool(string $name, array $arguments): ToolResult
     {
-        if ($this->paramHeaders === null && $this->session()?->protocolVersion !== McpServer::PROTOCOL_2025) {
+        if ($this->listLimitExceeded || ($this->paramHeaders === null && $this->session()?->protocolVersion !== McpServer::PROTOCOL_2025)) {
             $this->listTools();
         }
         $params = ['name' => $name, 'arguments' => $arguments === [] ? new \stdClass() : $arguments];
         for ($round = 0; ; $round++) {
-            $result = $this->call('tools/call', $params, $name, $arguments);
+            [$result] = $this->call('tools/call', $params, $name, $arguments);
             $type = $result['resultType'] ?? 'complete';
             if ($type === 'complete') {
                 return ResultMapper::toToolResult(
@@ -194,7 +211,7 @@ final class McpClient implements McpClientInterface
     /**
      * @param array<string, mixed> $params
      * @param array<string, mixed> $arguments the tool arguments, for the Mcp-Param headers
-     * @return array<array-key, mixed>
+     * @return array{array<array-key, mixed>, int} the result and its HTTP body length in bytes
      */
     private function call(string $method, array $params, ?string $toolName = null, array $arguments = []): array
     {
@@ -224,7 +241,7 @@ final class McpClient implements McpClientInterface
      *
      * @param array<string, mixed> $params
      * @param array<string, mixed> $arguments
-     * @return array<array-key, mixed>
+     * @return array{array<array-key, mixed>, int}
      */
     private function probe(string $method, array $params, ?string $toolName, array $arguments): array
     {
@@ -277,7 +294,7 @@ final class McpClient implements McpClientInterface
      *
      * @param array<string, mixed> $params
      * @param array<string, mixed> $arguments
-     * @return array<array-key, mixed>|HttpReply the result, or the 400 that says the server is not 2026-07-28
+     * @return array{array<array-key, mixed>, int}|HttpReply the result and body length, or the 400 that signals fallback
      */
     private function modern(string $method, array $params, ?string $toolName, array $arguments): array|HttpReply
     {
@@ -298,7 +315,7 @@ final class McpClient implements McpClientInterface
             $reply = $this->exchange->post($method, self::request($id, $method, $params), $headers);
             $message = $reply->message($id);
             if ($reply->isSuccess()) {
-                return $this->result($method, $message, $reply->status);
+                return [$this->result($method, $message, $reply->status), strlen($reply->body)];
             }
             if ($reply->status !== 400) {
                 throw $this->statusError($method, $reply, $message);
@@ -366,7 +383,7 @@ final class McpClient implements McpClientInterface
      * a stale-session 404 from looping.
      *
      * @param array<string, mixed> $params
-     * @return array<array-key, mixed>
+     * @return array{array<array-key, mixed>, int}
      */
     private function legacy(string $method, array $params): array
     {
@@ -377,7 +394,7 @@ final class McpClient implements McpClientInterface
             $reply = $this->exchange->post($method, self::request($id, $method, $params), self::sessionHeaders($sessionId));
             $message = $reply->message($id);
             if ($reply->isSuccess()) {
-                return $this->result($method, $message, $reply->status);
+                return [$this->result($method, $message, $reply->status), strlen($reply->body)];
             }
             if ($reply->status === 404 && $sessionId !== null && !$reinitialized && self::sessionExpired($message)) {
                 $reinitialized = true;

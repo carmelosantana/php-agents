@@ -12,6 +12,8 @@ namespace CarmeloSantana\PHPAgents\Mcp;
  * - $timeout: seconds, used as both the idle timeout and the whole-request cap.
  * - $maxResponseBytes: caps an HTTP response body.
  * - $maxResultBytes: caps the text a tool result hands the model.
+ * - $maxListBytes: caps the total response body bytes across one listTools() walk.
+ * - $maxListTools: caps the total tool definitions across one listTools() walk.
  * - $protocolVersion: null lets the client detect the protocol version; one of
  *   the two PROTOCOL_* constants pins it.
  *
@@ -36,6 +38,8 @@ final readonly class McpServer
         public int $maxResponseBytes = 1_048_576,
         public ?string $protocolVersion = null,
         public int $maxResultBytes = 65_536,
+        public int $maxListBytes = 8_388_608,
+        public int $maxListTools = 2_048,
     ) {
         if ($protocolVersion !== null && $protocolVersion !== self::PROTOCOL_2026 && $protocolVersion !== self::PROTOCOL_2025) {
             throw new \InvalidArgumentException(sprintf(
@@ -44,7 +48,7 @@ final readonly class McpServer
                 self::PROTOCOL_2025,
             ));
         }
-        if ($timeout <= 0 || $maxResponseBytes < 1 || $maxResultBytes < 1) {
+        if ($timeout <= 0 || $maxResponseBytes < 1 || $maxResultBytes < 1 || $maxListBytes < 1 || $maxListTools < 1) {
             throw new \InvalidArgumentException('MCP timeout and byte limits must be positive.');
         }
     }

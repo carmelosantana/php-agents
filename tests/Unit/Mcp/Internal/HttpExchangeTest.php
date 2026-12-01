@@ -107,7 +107,24 @@ test('a timeout is a transport error that does not quote the URL', function () {
         $this->fail('expected a timeout');
     } catch (McpTransportException $e) {
         expect($e->getMessage())->toBe('MCP tools/list timed out.')
-            ->and($e->getPrevious())->not->toBeNull();
+            ->and($e->getPrevious())->toBeNull();
+    }
+});
+
+test('no transport failure chains a message that quotes the URL', function () {
+    $http = new MockHttpClient(static function (): never {
+        throw new TransportException('Failed to connect for "https://mcp.example.test/mcp?token=SECRET-MARKER".');
+    });
+
+    try {
+        exchangeOver($http, ['url' => 'https://mcp.example.test/mcp?token=SECRET-MARKER'])->post('tools/list', [], []);
+        $this->fail('expected a transport error');
+    } catch (McpTransportException $e) {
+        expect($e->getMessage())->toBe('MCP tools/list failed with a transport error.');
+
+        for ($link = $e; $link !== null; $link = $link->getPrevious()) {
+            expect($link->getMessage())->not->toContain('SECRET-MARKER');
+        }
     }
 });
 

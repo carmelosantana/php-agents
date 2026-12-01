@@ -7,6 +7,7 @@ use CarmeloSantana\PHPAgents\Mcp\Server\CallContext;
 use CarmeloSantana\PHPAgents\Mcp\Server\HttpAdapter;
 use CarmeloSantana\PHPAgents\Mcp\Server\Server;
 use CarmeloSantana\PHPAgents\Mcp\Server\Tool;
+use CarmeloSantana\PHPAgents\Mcp\Server\ToolError;
 use CarmeloSantana\PHPAgents\Mcp\Server\ToolRegistry;
 
 function httpAdapterAuthenticator(?array $identity = ['id' => 10, 'username' => 'agent.php']): Authenticator
@@ -119,6 +120,32 @@ it('does not dispatch an unauthenticated request after a successful call', funct
     expect($adapter->handle('POST', ['Authorization' => 'Bearer agent.php:token'], $body)[0])->toBe(200)
         ->and($adapter->handle('POST', [], $body)[0])->toBe(401)
         ->and($calls)->toBe(1);
+});
+
+it('the adapter answers a tool whose error data cannot be encoded', function (): void {
+    $registry = new ToolRegistry();
+    $registry->add(new Tool('task', 'Task actions', ['type' => 'object'], static function (): never {
+        throw new ToolError('Task failed', -32001, ["\xB1\x31"]);
+    }, profiles: ['core']));
+    $adapter = new HttpAdapter(new Server($registry), httpAdapterAuthenticator(), profile: 'core');
+
+    [$status, $headers, $body] = $adapter->handle(
+        'POST',
+        ['Authorization' => 'Bearer agent.php:token'],
+        '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"task"}}',
+    );
+
+    expect($status)->toBe(200)
+        ->and($headers['Content-Type'])->toBe('application/json')
+        ->and(json_decode($body, true, flags: JSON_THROW_ON_ERROR))->toBe([
+            'jsonrpc' => '2.0',
+            'id' => 1,
+            'result' => [
+                'content' => [['type' => 'text', 'text' => 'Task failed']],
+                'isError' => true,
+                'structuredContent' => ['code' => -32001, 'message' => 'Task failed'],
+            ],
+        ]);
 });
 
 // Mutation: remove the byte limit, reject a body at the limit, or parse a body before checking its size.

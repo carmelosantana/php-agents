@@ -1,5 +1,29 @@
 # Upgrading
 
+## Upgrading to 0.22.0
+
+0.22 aligns Responses structured streaming with the other providers, hardens agent and MCP handling, and normalizes Gemini enums.
+
+### Added
+
+| Addition | What it does |
+|----------|--------------|
+| `McpServer::$maxListBytes` | Caps the combined response bodies for one `tools/list` traversal. Defaults to 8 MiB |
+| `McpServer::$maxListTools` | Caps the number of tools across all pages of one `tools/list` traversal. Defaults to 2,048 |
+| `Mcp\Server\Server` constructor parameter `maxResultBytes` | Caps the encoded text of a tool result. Defaults to 16 MiB |
+
+### Behaviour changes
+
+| Change | Who is affected | What to do |
+|--------|-----------------|------------|
+| `OpenAIResponsesProvider::structuredEvents()` ends `Finish(Stop)` when the forced function's call completes, even if its arguments are malformed JSON or nested past `maxToolArgumentDepth`, as every other provider does. 0.21.0 ended `Finish(Error)`. Arguments over `maxToolArgumentBytes` still end `Error`, and `streamEvents()` still drops undecodable tool calls. | Callers that treat `Finish(Error)` from Responses `structuredEvents()` as invalid output | Decode the document after `Stop` and handle a decode failure as invalid output, as for the other providers |
+| The agent cancels a streamed 5xx response after reporting it, without reading the body. | Code that reads a 5xx body through the agent's exception | Nothing, unless you relied on the response staying open |
+| `RunLimits::$maxResponseBytes` credits a final content block only when it repeats what the response streamed. | Runs near the limit on providers whose final blocks differ from the stream | Expect such runs to stop at the limit |
+| `McpTransportException` for a transport failure has no previous exception. | Code that reads `getPrevious()` on it | Use the message, which names the method and the kind of failure |
+| Gemini tool and structured schemas drop an `enum` that holds a non-string value. | Schemas with numeric or boolean `enum`s sent to Gemini | No change is needed. Gemini rejected those enums |
+| `McpClient::listTools()` throws `McpProtocolException` once its pages together pass `maxListBytes` or `maxListTools`. `AnthropicProvider::models()` falls back to its static list past 2 MiB a page or 5,000 models. After a listing fails on a limit, `callTool()` lists again before calling, on the 2025-11-25 protocol too, and throws until a listing succeeds. | Hosts listing very large MCP servers | Raise the two `McpServer` limits |
+| A tool result whose encoded text passes `maxResultBytes` returns `isError` with `tool result too large`. A result or `ToolError` data that cannot be JSON-encoded is returned as an error result. | Servers with tools that return over 16 MiB | Pass a larger `maxResultBytes` |
+
 ## Upgrading to 0.21.0
 
 0.21 adds streamed structured output and status-only exceptions for streamed HTTP errors.

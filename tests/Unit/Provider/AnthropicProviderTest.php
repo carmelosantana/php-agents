@@ -1492,6 +1492,38 @@ test('models stops after 10 pages', function () {
         ->and($models)->toHaveCount(10);
 });
 
+test('models falls back to the static list when a page passes 2 MiB', function () {
+    $urls = [];
+    $client = anthropicModelsClient([[
+        'data' => [['id' => 'oversized', 'display_name' => str_repeat('x', 2_097_152)]],
+        'has_more' => false,
+    ]], $urls);
+    $offline = new MockHttpClient(fn() => throw new \RuntimeException('offline'));
+
+    expect((new AnthropicProvider(apiKey: 'test', httpClient: $client))->models())
+        ->toEqual((new AnthropicProvider(apiKey: 'test', httpClient: $offline))->models())
+        ->and($urls)->toHaveCount(1);
+});
+
+test('models falls back to the static list past 5000 models', function () {
+    $urls = [];
+    $pages = [];
+    for ($page = 1; $page <= 6; $page++) {
+        $last = $page * 1_000;
+        $pages[] = [
+            'data' => array_map(static fn(int $index): array => ['id' => 'model-' . $index], range($last - 999, $last)),
+            'has_more' => true,
+            'last_id' => 'model-' . $last,
+        ];
+    }
+    $client = anthropicModelsClient($pages, $urls);
+    $offline = new MockHttpClient(fn() => throw new \RuntimeException('offline'));
+
+    expect((new AnthropicProvider(apiKey: 'test', httpClient: $client))->models())
+        ->toEqual((new AnthropicProvider(apiKey: 'test', httpClient: $offline))->models())
+        ->and($urls)->toHaveCount(6);
+});
+
 test('models falls back to the static list when a later page fails', function () {
     $client = new MockHttpClient([
         new MockResponse(json_encode(['data' => [['id' => 'm1']], 'has_more' => true, 'last_id' => 'm1']), ['http_code' => 200]),

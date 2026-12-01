@@ -193,6 +193,7 @@ test('openai responses goes non-strict exactly for the schemas it cannot close',
         'closed-empty' => true,
         'empty-object' => false,
         'nested-array-objects' => false,
+        'non-string-enum' => true,
         'numeric-enum' => true,
         'numeric-keys' => false,
         'one-of' => true,
@@ -212,6 +213,7 @@ test('gemini renders a raw schema as the payload it sends', function (string $na
 })->with([
     // A nullable type array collapses to one upper-case type plus `nullable`, at depth; `default` is kept.
     ['type-arrays', '[{"functionDeclarations":[{"name":"raw_tool","description":"Raw.","parameters":{"type":"OBJECT","properties":{"since":{"type":"STRING","default":null,"nullable":true},"limit":{"type":"INTEGER","minimum":1,"nullable":true}}}}]}]'],
+    ['non-string-enum', '[{"functionDeclarations":[{"name":"raw_tool","description":"Raw.","parameters":{"type":"OBJECT","properties":{"level":{"type":"INTEGER"},"flag":{"type":"BOOLEAN","nullable":true},"mode":{"type":"STRING","enum":["fast","slow"]},"mixed":{}}}}]}]'],
     // An object nested under `items`, and the free-form `{}` that must stay an object.
     ['nested-array-objects', '[{"functionDeclarations":[{"name":"raw_tool","description":"Raw.","parameters":{"type":"OBJECT","properties":{"rows":{"type":"ARRAY","items":{"type":"OBJECT","properties":{"id":{"type":"STRING"},"tags":{"type":"OBJECT","properties":{}}}}}},"required":["rows"]}}]}]'],
     // `who` carries only `$ref`, which Gemini strips; the node that is left is `{}`, not `[]`.
@@ -239,9 +241,10 @@ test('gemini renders a raw schema as the payload it sends', function (string $na
  * `type` or `items` whose schema is an object is not reported.
  *
  * It also reports every key `additionalItems`, a keyword the Schema has no field for, and
- * every key that starts with `x-`, an extension keyword the Schema has no field for. That
- * test is on the key, so the members of a `properties` map, which are property names, are
- * not tested; their schemas are.
+ * every key that starts with `x-`, an extension keyword the Schema has no field for.
+ * Gemini's Schema only accepts strings in `enum` arrays, so it reports arrays with any
+ * non-string member. The walk checks the schemas inside a `properties` map and skips
+ * the property names themselves.
  *
  * @return list<string>
  */
@@ -258,6 +261,8 @@ function geminiSchemaDefects(mixed $node, string $path = '$', bool $isPropertyMa
             if ($key === 'items' && is_array($value)) {
                 $bad[] = $here;
             } elseif ($key === 'type' && is_string($value) && $value !== strtoupper($value)) {
+                $bad[] = $here;
+            } elseif ($key === 'enum' && is_array($value) && array_filter($value, is_string(...)) !== $value) {
                 $bad[] = $here;
             } elseif ($key === 'additionalItems' || str_starts_with((string) $key, 'x-')) {
                 $bad[] = $here;
@@ -280,6 +285,9 @@ test('the gemini predicate reports what Gemini\'s Schema rejects', function (str
 })->with([
     'tuple items' => ['{"type":"ARRAY","items":[{"type":"STRING"},{"type":"INTEGER"}]}', ['$.items']],
     'lower-case type' => ['{"type":"OBJECT","properties":{"a":{"type":"string"}}}', ['$.properties.a.type']],
+    'non-string enum' => ['{"type":"OBJECT","properties":{"n":{"type":"INTEGER","enum":[1,2]}}}', ['$.properties.n.enum']],
+    'string enum' => ['{"type":"STRING","enum":["a","b"]}', []],
+    'a property named enum' => ['{"type":"OBJECT","properties":{"enum":{"type":"STRING"}}}', []],
     'a clean gemini payload' => ['[{"functionDeclarations":[{"name":"t","parameters":{"type":"OBJECT","properties":{"a":{"type":"ARRAY","items":{"type":"STRING"}},"b":{}}}}]}]', []],
     'properties named type and items' => ['{"type":"OBJECT","properties":{"type":{"type":"STRING"},"items":{"type":"ARRAY","items":{"type":"INTEGER"}}}}', []],
     'additionalItems' => ['{"type":"OBJECT","properties":{"a":{"type":"ARRAY","items":{},"additionalItems":{"type":"STRING"}}}}', ['$.properties.a.additionalItems']],

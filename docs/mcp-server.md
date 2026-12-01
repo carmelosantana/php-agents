@@ -75,8 +75,15 @@ caller may see. `new ToolError($message, $code, $data)` also adds
 `structuredContent: {code, message, data}`, which lets a host pass through
 error codes such as a plugin's `-32001`. A previous exception is never sent.
 
-Any other exception produces a generic `tool failed` result with
-`isError: true`.
+The optional `maxResultBytes` argument to the `Server` constructor caps the
+tool handler's encoded result text. It defaults to 16 MiB (16,777,216 bytes)
+and must be positive. Results over the limit return only a
+`tool result too large` text block with `isError: true`. Results within the
+limit retain the text block and any structured content.
+
+The server omits `ToolError` data that cannot be JSON-encoded. Other reply
+encoding failures and unexpected handler exceptions produce a generic
+`tool failed` result with `isError: true`.
 
 ## Log request outcomes
 
