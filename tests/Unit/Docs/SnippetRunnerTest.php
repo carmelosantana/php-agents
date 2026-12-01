@@ -22,6 +22,7 @@ test('SnippetRunner reports a syntax error in the snippet instead of ending the 
 
     expect($result->exitCode)->toBe(255)
         ->and($result->stderr)->toContain('syntax error')
+        ->and(substr_count($result->stderr, 'syntax error'))->toBe(1)
         ->and(fn () => $result->output())->toThrow(RuntimeException::class, 'syntax error');
 });
 
