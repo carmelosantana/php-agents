@@ -15,7 +15,7 @@ decision for the maintainer, not a refactor.
 | Install | `composer install` |
 | Tests (Pest) | `composer test` |
 | Static analysis (PHPStan) | `composer analyse` |
-| Both, as CI runs them | `./scripts/ci-test.sh` |
+| Both, as CI runs them (installs `vendor/` in a fresh worktree) | `./scripts/ci-test.sh` |
 
 Both must pass before every commit.
 
