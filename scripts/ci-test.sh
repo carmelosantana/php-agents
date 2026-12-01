@@ -107,6 +107,7 @@ main() {
                 echo "Mirrors the GitHub Actions CI pipeline locally."
                 echo "Runs: composer test, composer lint, composer analyse"
                 trap - EXIT
+                rm -f "$TEST_OUTPUT"
                 exit 0
                 ;;
             *)
