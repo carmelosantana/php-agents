@@ -78,6 +78,31 @@ test('chat builds raw-LLM argv and parses the SDK result json', function () {
         ->and($response->usage->totalTokens)->toBe(17);
 });
 
+test('structured passes the schema to Claude as a native CLI argument', function () {
+    $schema = '{"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"]}';
+    $runtime = (new FakeCliRuntime())->withResult(new CliProcessResult(0, '{"result":"{\"ok\":true}"}'));
+
+    $result = makeCliProvider($runtime)->structured([new UserMessage('Confirm success')], $schema);
+
+    $arguments = $runtime->lastRequest->arguments;
+    $schemaIndex = array_search('--json-schema', $arguments, true);
+
+    expect($schemaIndex)->not->toBeFalse()
+        ->and($arguments[$schemaIndex + 1])->toBe($schema)
+        ->and($result)->toBe(['ok' => true]);
+});
+
+test('structured reads native output from the recorded Claude result', function () {
+    $fixture = file_get_contents(__DIR__ . '/../../Fixtures/cli/claude-json-structured.json');
+    $data = json_decode($fixture, true, flags: JSON_THROW_ON_ERROR);
+    $data['result'] = 'Confirmed.';
+    $runtime = (new FakeCliRuntime())->withResult(new CliProcessResult(0, json_encode($data, JSON_THROW_ON_ERROR)));
+
+    $result = makeCliProvider($runtime)->structured([new UserMessage('Confirm success')], '{"type":"object"}');
+
+    expect($result)->toBe(['ok' => true]);
+});
+
 test('cache tokens are folded into prompt tokens', function () {
     $runtime = (new FakeCliRuntime())->withResult(new CliProcessResult(0, json_encode([
         'result' => 'ok',

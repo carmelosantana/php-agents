@@ -18,9 +18,9 @@ test('subscription mode suppresses settings discovery while using the Claude CLI
     ]);
 });
 
-test('default mode keeps the bare Claude CLI arguments', function () {
+test('default mode keeps the bare Claude CLI arguments without a non-empty schema string', function (array $options) {
     $adapter = new ClaudeCliVendorAdapter();
-    $request = $adapter->buildRequest([], [], [], '', false);
+    $request = $adapter->buildRequest([], [], $options, '', false);
 
     expect($request->arguments)->toBe([
         '-p',
@@ -30,4 +30,8 @@ test('default mode keeps the bare Claude CLI arguments', function () {
         '--no-session-persistence',
         '--output-format', 'json',
     ]);
-});
+})->with([
+    'schema absent' => [[]],
+    'empty schema' => [['json_schema' => '']],
+    'non-string schema' => [['json_schema' => ['type' => 'object']]],
+]);

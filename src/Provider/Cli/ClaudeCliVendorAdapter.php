@@ -79,6 +79,12 @@ final class ClaudeCliVendorAdapter implements CliVendorAdapterInterface
             $arguments[] = 'json';
         }
 
+        $schema = $options['json_schema'] ?? null;
+        if (is_string($schema) && $schema !== '') {
+            $arguments[] = '--json-schema';
+            $arguments[] = $schema;
+        }
+
         $timeout = isset($options['timeout']) && is_numeric($options['timeout'])
             ? (float) $options['timeout']
             : null;
@@ -119,6 +125,10 @@ final class ClaudeCliVendorAdapter implements CliVendorAdapterInterface
         }
 
         $content = is_string($data['result'] ?? null) ? $data['result'] : '';
+        if (is_array($data['structured_output'] ?? null)) {
+            $content = json_encode($data['structured_output'], JSON_THROW_ON_ERROR);
+        }
+
         $resolvedModel = is_string($data['model'] ?? null) && $data['model'] !== '' ? $data['model'] : $model;
 
         return new Response(

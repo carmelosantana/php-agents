@@ -241,8 +241,7 @@ final class CliProvider implements ProviderInterface, UsageReporting
 
     public function structured(array $messages, string $schema, array $options = []): mixed
     {
-        // The CLI runs as a raw LLM, so request JSON via a system instruction and
-        // best-effort decode the result — no native structured-output protocol.
+        $options['json_schema'] = $schema;
         $options[UsageReport::OPERATION_OPTION] = 'structured';
         $response = $this->chat($messages, [], $options);
 
