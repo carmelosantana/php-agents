@@ -441,6 +441,48 @@ test('maxResponseBytes counts a tool_use block that repeats the streamed tool in
         ->and($output->content)->toBe('ok');
 });
 
+test('maxResponseBytes credits a repeated block only once', function (Response $response) {
+    $provider = new RunLimitsScriptedProvider([
+        fn(): array => [$response],
+        runLimitsTextRound('ok'),
+    ]);
+    $agent = new RunLimitsTestAgent(provider: $provider, runLimits: new RunLimits(maxResponseBytes: 3_000));
+
+    $output = $agent->run(new UserMessage('Hi'));
+
+    expect($output->finishReason)->toBe(AgentFinishReason::BudgetExhausted)
+        ->and($output->content)->toBe('Response size limit reached.');
+})->with(function (): array {
+    $payload = str_repeat('p', 2_000);
+    $textBlock = ['type' => 'text', 'text' => $payload];
+    $thinkingBlock = ['type' => 'thinking', 'thinking' => $payload, 'signature' => 'sig'];
+    $arguments = ['payload' => $payload];
+    $toolBlock = ['type' => 'tool_use', 'id' => 'c', 'name' => 'first', 'input' => $arguments];
+
+    return [
+        'text' => [new Response(
+            content: $payload,
+            finishReason: ProviderFinishReason::Stop,
+            model: 'test-model',
+            contentBlocks: [$textBlock, $textBlock],
+        )],
+        'thinking' => [new Response(
+            content: 'ok',
+            finishReason: ProviderFinishReason::Stop,
+            model: 'test-model',
+            reasoning: $payload,
+            contentBlocks: [$thinkingBlock, $thinkingBlock],
+        )],
+        'tool_use' => [new Response(
+            content: '',
+            finishReason: ProviderFinishReason::ToolUse,
+            toolCalls: [new ToolCall('c', 'first', $arguments)],
+            model: 'test-model',
+            contentBlocks: [$toolBlock, $toolBlock],
+        )],
+    ];
+});
+
 test('maxResponseBytes still counts content blocks that carry more than was streamed', function () {
     $blocks = [['type' => 'text', 'text' => str_repeat('b', 5_000)]];
     $provider = new RunLimitsScriptedProvider([fn(): array => [

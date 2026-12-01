@@ -1204,6 +1204,7 @@ abstract class AbstractAgent implements AgentInterface
 
     /**
      * Credit a block only after it matches in full, across any delta boundaries.
+     * A block that does not match returns 0 and leaves the cursor unchanged.
      *
      * @param list<string> $parts
      * @param array{int, int} $cursor Part index and byte offset within that part
