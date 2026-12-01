@@ -114,7 +114,10 @@ final class HttpExchange
                 },
             ]);
             $status = $response->getStatusCode();
-            $responseHeaders = $response->getHeaders(false);
+            $responseHeaders = [];
+            foreach ($response->getHeaders(false) as $name => $values) {
+                $responseHeaders[(string) $name] = array_values($values);
+            }
             $content = $response->getContent(false);
         } catch (TransportExceptionInterface $e) {
             throw new McpTransportException(self::reason($method, $e, $exceeded, $max));
