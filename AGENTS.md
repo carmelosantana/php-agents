@@ -26,6 +26,9 @@ Both must pass before every commit.
 - Public API changes are additive: new parameters are trailing and optional, interfaces are not
   widened or narrowed (consumers implement `ProviderInterface` and extend `AbstractAgent`).
   Ask before any breaking change.
+- Removing a public class, method or constant needs it on a deprecation list in a released version first; a removal that wasn't deprecated goes to the maintainer before commit.
+- Removing a public class also updates `tests/Unit/Docs/` and `RawSchemaCorpusTest` where they name it.
+- `structured()` may return a decoded document or a JSON string; compare results through `StructuredOutput::decode()`.
 - Docs that show API calls are pinned by tests in `tests/Unit/Docs/`; update both together.
 - Comments state what the code does now, never a rejected alternative.
 - Decisions that shape the API go in `docs/adr/` as an ADR. Do not commit plans, specs, work
