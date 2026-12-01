@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Tests\Support\Docs\SnippetRunner;
+
 it('links to the MCP server host guide from the README', function () {
     $root = dirname(__DIR__, 4);
 
@@ -17,16 +19,23 @@ it('runs the host guide example as an authenticated tool call', function () {
     expect(preg_match('/^\x60\x60\x60php\R(.*?)^\x60\x60\x60$/ms', (string) file_get_contents($guidePath), $example))
         ->toBe(1);
 
-    $handle = static function (array $headers) use ($example): array {
-        $verifyIdentity = static fn (string $user, string $token): ?array => $user === 'reader' && $token === 'fixture-token'
-            ? ['username' => $user]
-            : null;
-        $method = 'POST';
-        $body = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"whoami"}}';
+    $code = preg_replace('/\A<\?php\s*/', '', $example[1]);
+    $code = preg_replace('/^declare\(strict_types=1\);\R*/m', '', (string) $code);
 
-        eval($example[1]);
+    // The snippet runs in its own process, so the closure goes in as source text.
+    $handle = static function (array $headers) use ($code): array {
+        $prelude = '$headers = ' . var_export($headers, true) . ";\n"
+            . '$verifyIdentity = static fn (string $user, string $token): ?array => $user === \'reader\' && $token === \'fixture-token\''
+            . " ? ['username' => \$user] : null;\n"
+            . '$method = ' . var_export('POST', true) . ";\n"
+            . '$body = ' . var_export('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"whoami"}}', true) . ";\n";
 
-        return [$status, $responseHeaders, $responseBody];
+        $output = SnippetRunner::run(
+            "<?php declare(strict_types=1);\n" . $prelude . $code
+            . "\necho json_encode([\$status, \$responseHeaders, \$responseBody], JSON_THROW_ON_ERROR);\n",
+        )->output();
+
+        return json_decode($output, true, flags: JSON_THROW_ON_ERROR);
     };
 
     // Mutation: register the example tool for a different profile from the route.
