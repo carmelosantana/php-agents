@@ -62,6 +62,34 @@ $adapter = new HttpAdapter($server, $authenticator, profile: 'core');
 [$status, $responseHeaders, $responseBody] = $adapter->handle($method, $headers, $body);
 ```
 
+### Constructor arguments
+
+| Class | Argument | Default | Meaning |
+| --- | --- | --- | --- |
+| `Server` | `registry` | — | The `ToolRegistry` to serve |
+| `Server` | `name` | `'kanboard-mcp-php'` | `serverInfo.name`; pass your host's name |
+| `Server` | `version` | `'0.1.0'` | `serverInfo.version`; pass your host's version |
+| `Server` | `maxResultBytes` | `16_777_216` | Cap on a tool result's encoded text (below) |
+| `HttpAdapter` | `server` | — | The shared `Server` |
+| `HttpAdapter` | `authenticator` | — | The host's `Authenticator` |
+| `HttpAdapter` | `profile` | `'full'` | The route's profile; only tools whose `profiles` include it are listed and callable |
+| `HttpAdapter` | `maxBodyBytes` | `1_048_576` | A larger request body gets HTTP 413 `Request body too large.` |
+| `HttpAdapter` | `onRequest` | `null` | Request outcome callback ([Log request outcomes](#log-request-outcomes)) |
+| `HttpAdapter` | `ip` | `null` | The client IP, passed to `onRequest` |
+| `Tool` | `name` | — | Tool name |
+| `Tool` | `description` | — | Tool description |
+| `Tool` | `inputSchema` | — | JSON Schema the server validates arguments against |
+| `Tool` | `handler` | — | `\Closure(array $args, CallContext $ctx): mixed`; its return value is sent as JSON text |
+| `Tool` | `outputSchema` | `null` | Listed with the tool; when set, an array result is also sent as `structuredContent` |
+| `Tool` | `annotations` | `readOnlyHint` `false`, `destructiveHint` `true`, `idempotentHint` `false` | MCP tool annotations, listed as given |
+| `Tool` | `profiles` | `[]` | Profiles whose routes list the tool; an empty list exposes it on none |
+| `Tool` | `hot` | `false` | Lists the tool with `_meta: {"anthropic/alwaysLoad": true}` |
+
+On a `ToolRegistry`, `add()` registers a tool and `alias($name, $target)` makes another name call a
+registered tool; an alias is not listed, and is callable on a route only where its target is.
+`find()`, `forProfile()` and `list()` read the registry. Registering a name twice throws
+`\InvalidArgumentException`.
+
 The verifier in this example returns an identity with a `username` key. Send
 the returned status, headers, and body through the host's HTTP response API.
 The adapter accepts POST with `Authorization: Bearer <user>:<token>` or HTTP
@@ -103,8 +131,8 @@ The event never includes tool arguments or request or response bodies.
 ## Vendor the component
 
 Copy the complete `src/Mcp/Server/` directory from a pinned php-agents
-revision into the host. Keep the namespace
+release into the host. Keep the namespace
 `CarmeloSantana\PHPAgents\Mcp\Server\` and map it to the copied directory
-in the host's autoloader. Sync the files together when upgrading and verify
-the copy against the recorded checksums. The Kanboard McpServer plugin's
-vendoring workflow uses `scripts/sync-mcp-server.sh` and `CHECKSUMS`.
+in the host's autoloader. Copy all the files together when upgrading, and
+record a checksum of each copied file so the host can detect a partial or
+edited copy.
