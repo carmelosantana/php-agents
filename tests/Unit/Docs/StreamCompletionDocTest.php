@@ -91,3 +91,19 @@ test('the 0.24.1 upgrade notes cover the usage-frame finish, data: spacing and e
         ->toContain('`data:` lines with or without the space after the colon')
         ->toContain('usage carried on an in-band error frame');
 });
+
+test('the 0.24.2 stream documentation covers usage merging, padded sentinels and held usage recovery', function () {
+    $docs = dirname(__DIR__, 3) . '/docs';
+    $upgrading = (string) file_get_contents($docs . '/UPGRADING.md');
+    $mergeRule = 'OpenAI-compatible providers merge held usage frames field by field';
+
+    // Mutations: omit the 0.24.2 section or one of its rows, or document only the last usage frame winning.
+    expect(preg_match('/^## Upgrading to 0\.24\.2\n(.*?)(?=^## Upgrading to |\z)/ms', $upgrading, $section))->toBe(1);
+    expect($section[1])->toContain(
+        'merged field by field',
+        '`[DONE]` padded with spaces or tabs',
+        'usage held before a line over the cap',
+    );
+    expect((string) file_get_contents($docs . '/PROVIDERS.md'))->toContain($mergeRule);
+    expect((string) file_get_contents($docs . '/adr/0008-stream-completion.md'))->toContain($mergeRule);
+});

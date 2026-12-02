@@ -42,8 +42,10 @@ its `Finish::$complete`, or is `false` when the stream ends without a `Finish`. 
 
 When a stream ends without a `Finish`, the provider recovers exact usage by scanning only
 the rest of the current chunk already in the parser's memory. The scan skips malformed lines
-and the partial last line. The last usage frame wins if several are held. The scan never
-reads the network, yields events, or throws.
+and the partial last line and stops at the first oversized line or `[DONE]` (since 0.24.2).
+OpenAI-compatible providers merge held usage frames field by field (since 0.24.2). Other
+providers take the last held usage frame. The scan never reads the network, yields events,
+or throws.
 
 ## Consequences
 

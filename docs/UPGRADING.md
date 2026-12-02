@@ -1,5 +1,17 @@
 # Upgrading
 
+## Upgrading to 0.24.2
+
+0.24.2 improves OpenAI-compatible stream usage reporting and SSE end-marker handling.
+
+### Behaviour changes
+
+| Change | Who is affected | What to do |
+|--------|-----------------|------------|
+| OpenAI-compatible usage is merged field by field across normal, in-band error and held frames. A present field wins, including `0`. An omitted or invalid field keeps its earlier value. If the derived total overflows, the frame's usage is ignored. | Consumers and subclasses of OpenAI-compatible providers | Overrides of `parseUsage()` or `streamChunkUsage()` that reinterpret the `usage` object apply only to the first usage frame and to snapshots reported outside the `usage` object. Later `usage` frames merge the standard fields. |
+| A `[DONE]` padded with spaces or tabs ends the stream. A payload with any other padding byte is treated as data. | SSE stream consumers | Nothing |
+| The abandon scan keeps usage held before a line over the cap and stops at `[DONE]`. | Usage listeners metering abandoned SSE streams | Use the reported usage from before the oversized line or end marker. |
+
 ## Upgrading to 0.24.1
 
 0.24.1 changes when an OpenAI-compatible stream ends, reads `data:` lines without the space, and keeps usage on in-band error frames.
