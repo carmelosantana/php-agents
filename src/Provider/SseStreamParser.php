@@ -36,10 +36,11 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * a chunk it throws symfony's idle-timeout TimeoutException. The
  * response's `max_duration` stays with symfony.
  *
- * sawDone() reports whether events() read a complete data: [DONE] line (the space is optional).
+ * sawDone() reports whether events() read a complete data: [DONE] line, allowing spaces and
+ * tabs around the marker.
  * endedCleanly() reports whether iteration ended with an empty line buffer.
- * heldPayloads() scans and clears the unread payloads in the current chunk
- * without advancing the HTTP stream or yielding events.
+ * heldPayloads() recovers unread payloads from the current chunk up to the first
+ * oversized line or [DONE], without advancing the HTTP stream or yielding events.
  */
 final class SseStreamParser
 {
@@ -155,7 +156,12 @@ final class SseStreamParser
         return $this->endedCleanly;
     }
 
-    /** @return list<array<array-key, mixed>> */
+    /**
+     * Clear the held chunk and decode its unread complete lines in order.
+     * Return the payloads decoded before the first oversized line or [DONE].
+     *
+     * @return list<array<array-key, mixed>>
+     */
     public function heldPayloads(): array
     {
         $content = $this->heldChunk;
@@ -171,16 +177,19 @@ final class SseStreamParser
         while (($newline = strpos($content, "\n", $offset)) !== false) {
             $bytes = self::completeLineBytes($prefix, $content, $offset, $newline);
             if ($bytes > $this->maxLineBytes) {
-                return [];
+                break;
             }
 
             $line = substr($prefix . substr($content, $offset, $newline - $offset), 0, $bytes);
             $prefix = '';
             $offset = $newline + 1;
 
-            $data = self::dataField($line);
-            if ($data !== null) {
-                $json = json_decode($data, true);
+            $payload = self::dataField($line);
+            if ($payload !== null) {
+                if (self::isDone($payload)) {
+                    break;
+                }
+                $json = json_decode($payload, true);
                 if (is_array($json)) {
                     $payloads[] = $json;
                 }
@@ -230,7 +239,7 @@ final class SseStreamParser
 
             $payload = self::dataField($line);
             if ($payload !== null) {
-                if ($payload === '[DONE]') {
+                if (self::isDone($payload)) {
                     $this->sawDone = true;
                     $this->lineBuffer = '';
 
@@ -274,6 +283,11 @@ final class SseStreamParser
         $value = substr($line, 5);
 
         return str_starts_with($value, ' ') ? substr($value, 1) : $value;
+    }
+
+    private static function isDone(string $payload): bool
+    {
+        return trim($payload, " \t") === '[DONE]';
     }
 
     /**
