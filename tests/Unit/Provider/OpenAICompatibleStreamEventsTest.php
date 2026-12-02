@@ -98,6 +98,59 @@ test('streamEvents yields one complete Finish after the usage chunk and [DONE]',
         ->and($events[2]->complete)->toBeTrue();
 });
 
+test('streamEvents merges counts from partial usage frames', function (array $initial, array $final, Usage $expected, bool $done = false) {
+    $events = openAIStreamEvents([
+        ['choices' => [['delta' => ['content' => 'Hi']]], 'usage' => $initial],
+        openAIFinishChunk('stop') + ['usage' => $final],
+    ], done: $done);
+
+    expect($events)->toEqual([
+        new TextDelta('Hi'),
+        new Finish(ProviderFinishReason::Stop, 'stop', $expected, 'gpt-4o-2024', complete: true),
+    ]);
+})->with([
+    // Replacing usage on normal frames loses the earlier prompt count.
+    'cumulative partial frames' => [
+        ['prompt_tokens' => 12],
+        ['completion_tokens' => 3],
+        new Usage(12, 3, 15),
+    ],
+    // Treating zero as omitted or keeping the higher count ignores a correction.
+    'downward correction to zero' => [
+        ['prompt_tokens' => 10, 'completion_tokens' => 40, 'total_tokens' => 50],
+        ['completion_tokens' => 0, 'total_tokens' => 10],
+        new Usage(10, 0, 10),
+    ],
+    // Dropping earlier details loses the cache read count.
+    'earlier details' => [
+        ['prompt_tokens' => 100, 'completion_tokens' => 1, 'prompt_tokens_details' => ['cached_tokens' => 60]],
+        ['completion_tokens' => 5],
+        new Usage(100, 5, 105, cacheReadTokens: 60),
+    ],
+    // Defaulting the total to zero or dropping earlier reasoning loses reported counts.
+    'details-only update' => [
+        ['prompt_tokens' => 10, 'completion_tokens' => 5, 'total_tokens' => 20, 'completion_tokens_details' => ['reasoning_tokens' => 2]],
+        ['prompt_tokens_details' => ['cached_tokens' => 4]],
+        new Usage(10, 5, 20, cacheReadTokens: 4, reasoningTokens: 2),
+        true,
+    ],
+]);
+
+test('streamEvents keeps earlier usage if the new counts overflow', function (array $final) {
+    $events = openAIStreamEvents([
+        ['usage' => ['prompt_tokens' => 100, 'completion_tokens' => 40, 'total_tokens' => 140]],
+        openAIFinishChunk('stop') + ['usage' => $final],
+    ]);
+
+    // Summing without a range check can throw a TypeError instead of yielding Finish.
+    expect($events)->toEqual([
+        new Finish(ProviderFinishReason::Stop, 'stop', new Usage(100, 40, 140), 'gpt-4o-2024', complete: true),
+    ]);
+})->with([
+    'overflow within the frame' => [['prompt_tokens' => '9223372036854775807', 'completion_tokens' => 1]],
+    'overflow only after merging' => [['prompt_tokens' => '9223372036854775807']],
+]);
+
 test('streamEvents yields ToolInputStart on the first fragment and ToolInputDelta with the id repeated', function () {
     $events = openAIStreamEvents([
         openAIToolChunk([['index' => 0, 'id' => 'c1', 'function' => ['name' => 'x', 'arguments' => '']]]),
@@ -439,6 +492,17 @@ test('chat normalises usage the same way as streaming', function () {
         ->toEqual(new Usage(20, 10, 30, cacheReadTokens: 8, reasoningTokens: 3));
 });
 
+test('chat leaves usage null when the reported counts overflow without a total', function () {
+    $client = new MockHttpClient(new MockResponse(json_encode([
+        'choices' => [['message' => ['content' => 'Hi'], 'finish_reason' => 'stop']],
+        'usage' => ['prompt_tokens' => '9223372036854775807', 'completion_tokens' => 1],
+    ], JSON_THROW_ON_ERROR)));
+    $provider = new OpenAICompatibleProvider(model: 'gpt-4o', httpClient: $client);
+
+    // Summing without a range check passes a float to Usage and throws a TypeError.
+    expect($provider->chat([new UserMessage('hi')])->usage)->toBeNull();
+});
+
 test('streamEvents throws on an in-band error frame after the finish chunk', function () {
     $client = new MockHttpClient([new MockResponse(openAIEventsBody([
         ['choices' => [['index' => 0, 'delta' => ['content' => 'partial']]]],
@@ -522,10 +586,10 @@ test('streamEvents is complete when [DONE] has no space after the colon', functi
     expect($events[array_key_last($events)]->complete)->toBeTrue();
 });
 
-test('streamEvents keeps the usage on an in-band error frame for the usage report', function (array $frame) {
+test('streamEvents keeps the usage on an in-band error frame for the usage report', function (array $priorChunk, array $frame, Usage $expected) {
     $client = new MockHttpClient([new MockResponse(openAIEventsBody([
         ['model' => 'gpt-4o-2024', 'choices' => [['delta' => ['content' => 'partial']]]],
-        openAIFinishChunk('stop'),
+        $priorChunk,
         $frame,
     ]))]);
     $listener = new class implements CarmeloSantana\PHPAgents\Contract\UsageListener {
@@ -544,10 +608,24 @@ test('streamEvents keeps the usage on an in-band error frame for the usage repor
 
     // Fails if the error frame throws before its usage is read.
     expect($listener->reports)->toHaveCount(1)
-        ->and($listener->reports[0]->usage)->toEqual(new Usage(100, 40, 140))
+        ->and($listener->reports[0]->usage)->toEqual($expected)
         ->and($listener->reports[0]->failed)->toBeTrue()
         ->and($listener->reports[0]->complete)->toBeFalse();
 })->with([
-    'untyped' => [['error' => ['message' => 'upstream died', 'code' => 502], 'usage' => ['prompt_tokens' => 100, 'completion_tokens' => 40, 'total_tokens' => 140]]],
-    'typed' => [['type' => 'error', 'error' => ['message' => 'upstream died', 'type' => 'server_error'], 'usage' => ['prompt_tokens' => 100, 'completion_tokens' => 40, 'total_tokens' => 140]]],
+    'untyped' => [
+        openAIFinishChunk('stop'),
+        ['error' => ['message' => 'upstream died', 'code' => 502], 'usage' => ['prompt_tokens' => 100, 'completion_tokens' => 40, 'total_tokens' => 140]],
+        new Usage(100, 40, 140),
+    ],
+    'typed' => [
+        openAIFinishChunk('stop'),
+        ['type' => 'error', 'error' => ['message' => 'upstream died', 'type' => 'server_error'], 'usage' => ['prompt_tokens' => 100, 'completion_tokens' => 40, 'total_tokens' => 140]],
+        new Usage(100, 40, 140),
+    ],
+    // Replacing earlier usage with the error frame's usage loses the prompt count.
+    'partial usage on error' => [
+        ['usage' => ['prompt_tokens' => 100, 'completion_tokens' => 40, 'total_tokens' => 140]],
+        ['error' => ['message' => 'upstream died', 'code' => 502], 'usage' => ['completion_tokens' => 20]],
+        new Usage(100, 20, 120),
+    ],
 ]);

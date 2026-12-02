@@ -910,7 +910,8 @@ request throws, ends with `ProviderFinishReason::Error`, or the stream is destro
 `Finish`. A failed report includes any usage parsed before termination. When an SSE stream
 fails or is abandoned before `Finish`, the provider also scans the rest of the current chunk
 already in memory for exact usage. It skips malformed lines and the partial last line, and
-the last held usage frame wins. The scan never reads the network, yields events, or throws.
+stops at the first oversized line or `[DONE]`. OpenAI-compatible providers merge held usage frames field by field.
+Other providers take the last held usage frame. The scan never reads the network, yields events, or throws.
 Streaming `durationMs` includes the consumer's own pace between chunks and ends at `Finish`,
 an exception or generator destruction.
 

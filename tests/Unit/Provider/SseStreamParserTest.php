@@ -81,6 +81,29 @@ test('stops at [DONE] without yielding later lines in the same chunk', function 
         ->and($parser->endedCleanly())->toBeTrue();
 });
 
+// Killed by comparing the payload literally.
+test('stops at a [DONE] payload padded with spaces or tabs', function (string $marker) {
+    $parser = makeParser(["data: {\"a\":1}\n{$marker}\ndata: {\"b\":2}\n"]);
+
+    expect(iterator_to_array($parser->events()))->toBe([['a' => 1]])
+        ->and($parser->sawDone())->toBeTrue();
+})->with([
+    'trailing space' => ["data: [DONE] "],
+    'trailing tab' => ["data: [DONE]\t"],
+    'leading spaces and tabs' => ["data:  \t[DONE]"],
+]);
+
+// Killed by using trim() with its default character set.
+test('does not treat [DONE] followed by a control byte as the marker', function (string $suffix) {
+    $parser = makeParser(["data: [DONE]{$suffix}\ndata: {\"a\":1}\n"]);
+
+    expect(iterator_to_array($parser->events()))->toBe([['a' => 1]])
+        ->and($parser->sawDone())->toBeFalse();
+})->with([
+    'vertical tab' => ["\v"],
+    'NUL byte' => ["\0"],
+]);
+
 // Killed by never setting the marker or treating ordinary EOF as [DONE].
 test('records whether a complete [DONE] line was read', function (string $tail, bool $sawDone) {
     $parser = makeParser(["data: {\"a\":1}\n\n" . $tail]);
@@ -141,26 +164,35 @@ test('recovers complete held payloads after abandoning the iterator without anot
         ->and($client->chunksRead)->toBe($chunksRead);
 });
 
-// Killed by attempting to decode every line as data, accepting scalars, or decoding malformed JSON with exceptions.
-test('skips malformed JSON, comments, scalars and [DONE] when scanning held lines', function () {
+// Killed by skipping the marker, accepting scalars, or decoding malformed JSON with exceptions.
+test('stops the held scan at [DONE] after skipping malformed JSON, comments and scalars', function () {
     $parser = makeParser([
         "data: {\"a\":1}\ndata: {oops\n: {\"comment\":true}\ndata: 4\ndata: [DONE]\ndata: {\"b\":2}\r\n",
     ]);
     $events = $parser->events();
     expect($events->current())->toBe(['a' => 1]);
 
-    expect($parser->heldPayloads())->toBe([['b' => 2]])
+    expect($parser->heldPayloads())->toBe([])
         ->and($parser->sawDone())->toBeFalse();
 });
 
-// Killed by throwing for a held line over the cap or decoding it anyway.
-test('returns no held payloads when a complete held line exceeds the line cap', function () {
+// Killed by discarding decoded payloads, throwing, or continuing at an oversized held line.
+test('keeps held payloads before a line over the cap and stops there', function () {
     $line = 'data: {"v":"' . str_repeat('x', 65 - 14) . '"}';
-    $parser = makeParser(["data: {}\n" . $line . "\n"], maxLineBytes: 64);
+    $parser = makeParser(["data: {}\ndata: {\"usage\":{\"total_tokens\":9}}\n{$line}\ndata: {\"b\":2}\n"], maxLineBytes: 64);
     $events = $parser->events();
     expect($events->current())->toBe([]);
 
-    expect($parser->heldPayloads())->toBe([]);
+    expect($parser->heldPayloads())->toBe([['usage' => ['total_tokens' => 9]]]);
+});
+
+// Killed by skipping the marker or comparing the payload literally in the held scan.
+test('keeps held payloads before a padded [DONE] and stops there', function () {
+    $parser = makeParser(["data: {}\ndata: {\"a\":2}\ndata: [DONE] \ndata: {\"usage\":{\"total_tokens\":5}}\n"]);
+    $events = $parser->events();
+    expect($events->current())->toBe([]);
+
+    expect($parser->heldPayloads())->toBe([['a' => 2]]);
 });
 
 // Killed by decoding the same held chunk twice or consuming its lines in the event iterator.

@@ -68,10 +68,19 @@ final class LlamaServerProvider extends OpenAICompatibleProvider
             return null;
         }
 
+        if ($processed > PHP_INT_MAX - max(0, $cached) || $processed < PHP_INT_MIN - min(0, $cached)) {
+            return null;
+        }
+
+        $prompt = $processed + $cached;
+        if ($prompt > PHP_INT_MAX - max(0, $predicted) || $prompt < PHP_INT_MIN - min(0, $predicted)) {
+            return null;
+        }
+
         return new Usage(
-            promptTokens: $processed + $cached,
+            promptTokens: $prompt,
             completionTokens: $predicted,
-            totalTokens: $processed + $cached + $predicted,
+            totalTokens: $prompt + $predicted,
             cacheReadTokens: $cached,
         );
     }
