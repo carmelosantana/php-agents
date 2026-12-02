@@ -1,5 +1,15 @@
 # Upgrading
 
+## Upgrading to 0.22.1
+
+0.22.1 makes OpenAI-compatible streams fail on an in-band error frame.
+
+### Behaviour changes
+
+| Change | Who is affected | What to do |
+|--------|-----------------|------------|
+| `OpenAICompatibleProvider::streamEvents()` (and `OllamaProvider`, `XAIProvider`, `MistralProvider`, `LlamaServerProvider`, and `structuredEvents()` on each) throws `ProviderException` when the stream carries an `{"error": {...}}` frame before its `Finish`, as `AnthropicProvider` does for its `error` event. The message is `<type or code>: <message>`. 0.22.0 skipped the frame and ended `Finish(Stop)` after a finish chunk, or `Finish(Error)` without one. The `UsageReport` says `failed` with `finishReason` Error. | Callers that treat a `Finish(Stop)` from these streams as complete | Catch `ProviderException` around the stream, as for Anthropic |
+
 ## Upgrading to 0.22.0
 
 0.22 aligns Responses structured streaming with the other providers, hardens agent and MCP handling, and normalizes Gemini enums.
