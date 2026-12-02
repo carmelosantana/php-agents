@@ -1,15 +1,21 @@
 # GitHub Actions CI
 
-php-agents uses GitHub Actions for continuous integration. The workflow runs on every pull request targeting `main` and on direct pushes to `main`, ensuring tests and static analysis pass before code is merged.
+php-agents uses GitHub Actions for continuous integration. The workflow runs on every pull request targeting `main` and on direct pushes to `main`, ensuring tests, the style check and static analysis pass before code is merged.
 
 ## Workflow Overview
 
 The CI workflow (`.github/workflows/ci.yml`) runs two parallel jobs across a PHP version matrix:
 
-| Job | Command | Purpose |
-|-----|---------|---------|
-| **Tests** | `composer test` | Runs the Pest 3.x test suite |
-| **PHPStan** | `composer analyse` | Static analysis at level 8 |
+| Job | Steps | Purpose |
+|-----|-------|---------|
+| **Tests** | `composer audit`, `composer test`, `composer lint` | Known-vulnerability check, the Pest test suite, and the php-cs-fixer style check (`composer lint:fix` applies it) |
+| **PHPStan** | `composer analyse` | Static analysis at level 8, on the highest and on the lowest dependency versions `composer.json` allows |
+
+The lowest run installs, then runs `composer update --prefer-lowest --prefer-stable`, so a
+constraint that admits a version the code does not work with fails here.
+
+Both jobs also fail when a local artifact (`.env`, logs, benchmark output) is tracked, and when a
+step leaves a tracked file changed.
 
 ### PHP Version Matrix
 
@@ -19,6 +25,11 @@ The CI workflow (`.github/workflows/ci.yml`) runs two parallel jobs across a PHP
 | 8.5 | Future-proofing |
 
 Both jobs use `fail-fast: false` so all matrix combinations report independently — a failure on 8.5 won't cancel the 8.4 run.
+
+| Job | Matrix |
+|-----|--------|
+| Tests | PHP 8.4, 8.5 |
+| PHPStan | PHP 8.4, 8.5 × dependencies `highest`, `lowest` |
 
 ### Extensions
 
@@ -38,8 +49,10 @@ After the workflow is merged, configure branch protection on GitHub:
 4. Select these required checks:
    - `Tests (PHP 8.4)`
    - `Tests (PHP 8.5)`
-   - `PHPStan (PHP 8.4)`
-   - `PHPStan (PHP 8.5)`
+   - `PHPStan (PHP 8.4, highest)`
+   - `PHPStan (PHP 8.4, lowest)`
+   - `PHPStan (PHP 8.5, highest)`
+   - `PHPStan (PHP 8.5, lowest)`
 5. Optionally enable **Require branches to be up to date before merging**
 
 ## Testing Locally
@@ -73,6 +86,7 @@ Run the checks:
 ```bash
 composer install
 composer test
+composer lint
 composer analyse
 ```
 
@@ -97,6 +111,7 @@ Run the checks:
 ```bash
 composer install
 composer test
+composer lint
 composer analyse
 ```
 
@@ -108,7 +123,7 @@ A convenience script is provided that mirrors the CI pipeline locally:
 ./scripts/ci-test.sh
 ```
 
-The script runs both `composer test` and `composer analyse` in sequence, exiting on the first failure. Pass `--install` to also run `composer install` before testing:
+The script runs `composer test`, `composer lint` and `composer analyse` in sequence, exiting on the first failure, and ends with Pest's `Tests:` line and `EXIT=<code>`. It runs `composer install` first when `vendor/` is missing; pass `--install` to run it anyway:
 
 ```bash
 ./scripts/ci-test.sh --install
@@ -120,10 +135,9 @@ See [scripts/ci-test.sh](../scripts/ci-test.sh) for details.
 
 The full workflow lives at `.github/workflows/ci.yml`. Key design decisions:
 
-- **Two parallel jobs** (tests + static analysis) rather than sequential steps — faster feedback and independent failure reporting
-- **No `composer.lock`** — as a library, dependencies resolve fresh from `composer.json`, catching compatibility issues early
-- **`shivammathur/setup-php@v2`** — reliable PHP provisioning with extension management
-- **`actions/cache@v4`** — caches Composer's download directory across runs
+- **Two parallel jobs** (tests and style, static analysis) rather than sequential steps — faster feedback and independent failure reporting
+- **No `composer.lock`** — as a library, dependencies resolve fresh from `composer.json`, catching compatibility issues early; the lowest-dependency PHPStan run checks the other end of each constraint
+- **Actions pinned to full commit SHAs**, with the version in a comment: `actions/checkout`, `shivammathur/setup-php` (which also pins the Composer version) and `actions/cache`, which caches Composer's download directory across runs
 
 ## Troubleshooting
 
