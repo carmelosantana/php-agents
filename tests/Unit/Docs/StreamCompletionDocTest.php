@@ -29,7 +29,7 @@ test('the Streaming Events section defines completion and lists each end marker'
         | Anthropic | `message_stop` |
         | OpenAI Responses | `response.completed`, `response.incomplete` or `response.failed` |
         | Gemini | A chunk carrying `finishReason` or `promptFeedback.blockReason`, followed by the end of the stream with no partial line held |
-        | `CliProvider` | A Claude adapter `result` event and a clean exit |
+        | `CliProvider` | The adapter's end event (Claude `result` or Codex `turn.completed`) and a clean exit |
         | `StreamsEventsFromResponses` | A `chat()` response it received whole |
         MARKDOWN;
 

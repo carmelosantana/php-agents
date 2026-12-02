@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 use CarmeloSantana\PHPAgents\Contract\UsageListener;
 use CarmeloSantana\PHPAgents\Enum\ProviderFinishReason;
+use CarmeloSantana\PHPAgents\Exception\PlanLimitException;
 use CarmeloSantana\PHPAgents\Provider\Cli\ClaudeCliVendorAdapter;
 use CarmeloSantana\PHPAgents\Provider\Cli\CliProcessChunk;
 use CarmeloSantana\PHPAgents\Provider\Cli\CliProcessResult;
+use CarmeloSantana\PHPAgents\Provider\Cli\CodexCliVendorAdapter;
 use CarmeloSantana\PHPAgents\Provider\CliProvider;
 use CarmeloSantana\PHPAgents\Provider\Stream\Finish;
 use CarmeloSantana\PHPAgents\Provider\Stream\TextDelta;
@@ -137,6 +139,55 @@ test('CliProviderUsageReport reports complete by the time it yields Finish', fun
         new CliProcessChunk(content: '{"type":"result","result":""}' . "\n", isLast: true, exitCode: 1),
     ], true, false],
     'missing final chunk' => [[], true, false],
+]);
+
+test('CliProviderUsageReport reports a completed Codex turn split across chunks', function () {
+    $output = (string) file_get_contents(__DIR__ . '/../../Fixtures/cli/codex-exec-structured.jsonl');
+    $fragments = str_split(rtrim($output, "\n"), 7);
+    $chunks = [];
+    foreach ($fragments as $index => $fragment) {
+        $chunks[] = new CliProcessChunk(content: $fragment, isLast: $index === array_key_last($fragments));
+    }
+
+    $runtime = (new FakeCliRuntime())->withChunks($chunks);
+    $listener = cliUsageReportCollector();
+    $provider = (new CliProvider('gpt-5.5', new CodexCliVendorAdapter(), $runtime))
+        ->withUsageListener($listener);
+
+    $events = $provider->streamEvents([]);
+    expect($events->current())->toEqual(new TextDelta('{"ok":true}'));
+    $events->next();
+
+    expect($events->current())->toBeInstanceOf(Finish::class)
+        ->and($events->current()->complete)->toBeTrue()
+        ->and($listener->reports)->toHaveCount(1)
+        ->and($listener->reports[0]->complete)->toBeTrue();
+    $events->next();
+    expect($events->valid())->toBeFalse();
+});
+
+test('CliProviderUsageReport reports incomplete Codex streams that throw', function (string $tail, string $exception, string $message) {
+    $runtime = (new FakeCliRuntime())->withChunks([
+        new CliProcessChunk(content: '{"type":"item.completed","item":{"type":"agent_message","text":"Partial"}}' . "\n"),
+        new CliProcessChunk(content: $tail, isLast: true),
+    ]);
+    $listener = cliUsageReportCollector();
+    $provider = (new CliProvider('gpt-5.5', new CodexCliVendorAdapter(), $runtime))
+        ->withUsageListener($listener);
+
+    $events = $provider->streamEvents([]);
+    expect($events->current())->toEqual(new TextDelta('Partial'))
+        ->and(fn () => $events->next())->toThrow($exception, $message)
+        ->and($listener->reports)->toHaveCount(1)
+        ->and($listener->reports[0]->complete)->toBeFalse()
+        ->and($listener->reports[0]->finishReason)->toBe(ProviderFinishReason::Error);
+})->with([
+    'normal exit without turn.completed' => ['', RuntimeException::class, 'Codex CLI did not return a completed turn.'],
+    'turn.failed' => [
+        '{"type":"turn.failed","error":{"message":"You have reached your usage limit"}}',
+        PlanLimitException::class,
+        'Codex plan limit reached',
+    ],
 ]);
 
 function cliUsageReportCollector(): UsageListener

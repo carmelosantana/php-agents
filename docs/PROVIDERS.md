@@ -828,14 +828,15 @@ and bidi characters into spaces and cuts them to 128 characters plus `…` (see 
 | Anthropic | `message_stop` |
 | OpenAI Responses | `response.completed`, `response.incomplete` or `response.failed` |
 | Gemini | A chunk carrying `finishReason` or `promptFeedback.blockReason`, followed by the end of the stream with no partial line held |
-| `CliProvider` | A Claude adapter `result` event and a clean exit |
+| `CliProvider` | The adapter's end event (Claude `result` or Codex `turn.completed`) and a clean exit |
 | `StreamsEventsFromResponses` | A `chat()` response it received whole |
 
 OpenAI-compatible streams wait for `[DONE]` before yielding a completed `Finish`. The last
 usage frame before `[DONE]` supplies the usage, including when it arrives after the finish
 reason. A `[DONE]` without a `finish_reason` still yields `Finish(Error)` with `complete: true`.
 
-`CliProvider` recognises the `result` event as an end marker only with `ClaudeCliVendorAdapter`.
+`CliProvider` recognises `result` as the end marker for `ClaudeCliVendorAdapter` and
+`turn.completed` for `CodexCliVendorAdapter`.
 A clean stream through a custom streaming `CliVendorAdapterInterface` reports `complete: null`.
 When an adapter uses the blocking fallback for `streamEvents()`, the parsed result and a clean
 exit together give `complete: true`.

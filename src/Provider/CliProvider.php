@@ -14,6 +14,7 @@ use CarmeloSantana\PHPAgents\Exception\ProviderException;
 use CarmeloSantana\PHPAgents\Provider\Cli\ClaudeCliVendorAdapter;
 use CarmeloSantana\PHPAgents\Provider\Cli\CliProcessChunk;
 use CarmeloSantana\PHPAgents\Provider\Cli\CliProcessRequest;
+use CarmeloSantana\PHPAgents\Provider\Cli\CodexCliVendorAdapter;
 use CarmeloSantana\PHPAgents\Provider\Stream\Finish;
 use CarmeloSantana\PHPAgents\Provider\Stream\ReasoningDelta;
 use CarmeloSantana\PHPAgents\Provider\Stream\StreamEvent;
@@ -210,7 +211,7 @@ final class CliProvider implements ProviderInterface, UsageReporting
                 }
             }
 
-            [$sawError, $processFailed, $sawResult] = $responses->getReturn();
+            [$sawError, $processFailed, $sawEndMarker] = $responses->getReturn();
             if ($sawError) {
                 $reason = ProviderFinishReason::Error;
             } elseif ($reason === ProviderFinishReason::Stop && $callCount > 0) {
@@ -222,7 +223,7 @@ final class CliProvider implements ProviderInterface, UsageReporting
                 $reason = ProviderFinishReason::Error;
             }
 
-            $complete = $sawError || $processFailed ? false : $sawResult;
+            $complete = $sawError || $processFailed ? false : $sawEndMarker;
             $finish = new Finish($reason, '', $usage, $model, $contentBlocks, complete: $complete);
         } finally {
             $this->reportUsage(
@@ -346,7 +347,7 @@ final class CliProvider implements ProviderInterface, UsageReporting
      * The adapter's responses for one turn: one per streamed stdout fragment that carries
      * anything, or the single adapter response when the vendor cannot stream.
      *
-     * @return \Generator<int, Response, mixed, array{bool, bool, ?bool}> The stream error, process failure and result marker flags.
+     * @return \Generator<int, Response, mixed, array{bool, bool, ?bool}> The stream error, process failure and end marker flags.
      */
     private function adapterResponses(CliProcessRequest $request, bool $stream): \Generator
     {
@@ -360,7 +361,7 @@ final class CliProvider implements ProviderInterface, UsageReporting
         $carry = [];
         $sawError = false;
         $sawLast = false;
-        $sawResult = $this->adapter instanceof ClaudeCliVendorAdapter ? false : null;
+        $sawEndMarker = null;
         $outputBytes = 0;
 
         foreach ($this->runtime->stream($request) as $chunk) {
@@ -376,8 +377,8 @@ final class CliProvider implements ProviderInterface, UsageReporting
                 $processFailed = $chunk->exitCode !== 0;
             }
 
-            if ($sawResult === false) {
-                $sawResult = $this->hasClaudeResult($chunk, (string) ($carry['buffer'] ?? ''));
+            if ($sawEndMarker !== true) {
+                $sawEndMarker = $this->hasEndMarker($chunk, $carry['buffer'] ?? null);
             }
 
             $response = $this->adapter->parseChunk($chunk, $this->model, $carry);
@@ -386,20 +387,29 @@ final class CliProvider implements ProviderInterface, UsageReporting
             }
         }
 
-        return [$sawError, !$sawLast || $processFailed, $sawResult];
+        return [$sawError, !$sawLast || $processFailed, $sawEndMarker];
     }
 
-    private function hasClaudeResult(CliProcessChunk $chunk, string $buffer): bool
+    private function hasEndMarker(CliProcessChunk $chunk, mixed $buffer): ?bool
     {
+        $endEvent = match (true) {
+            $this->adapter instanceof ClaudeCliVendorAdapter => 'result',
+            $this->adapter instanceof CodexCliVendorAdapter => 'turn.completed',
+            default => null,
+        };
+        if ($endEvent === null) {
+            return null;
+        }
+
         // The adapter keeps an unfinished NDJSON line in its carry and flushes it on the final chunk.
-        $lines = explode("\n", $buffer . $chunk->content);
+        $lines = explode("\n", (is_string($buffer) ? $buffer : '') . $chunk->content);
         if (!$chunk->isLast) {
             array_pop($lines);
         }
 
         foreach ($lines as $line) {
             $event = json_decode(trim($line), true);
-            if (is_array($event) && ($event['type'] ?? null) === 'result') {
+            if (is_array($event) && ($event['type'] ?? null) === $endEvent) {
                 return true;
             }
         }
