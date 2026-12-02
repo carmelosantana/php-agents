@@ -437,7 +437,7 @@ class OpenAICompatibleProvider extends AbstractProvider implements StructuredStr
             return $chunkUsage ?? $previous;
         }
 
-        return $this->mergeUsageCounts($rawUsage, $previous, $chunkUsage?->cacheWriteTokens);
+        return $this->mergeUsageCounts($rawUsage, $previous, $chunkUsage);
     }
 
     /**
@@ -455,15 +455,19 @@ class OpenAICompatibleProvider extends AbstractProvider implements StructuredStr
     }
 
     /** @param array<mixed> $usage */
-    private function mergeUsageCounts(array $usage, ?Usage $previous = null, ?int $cacheWrite = null): ?Usage
+    private function mergeUsageCounts(array $usage, ?Usage $previous = null, ?Usage $chunkUsage = null): ?Usage
     {
         $count = TokenCount::from(...);
         $prompt = $count($usage['prompt_tokens'] ?? null);
         $completion = $count($usage['completion_tokens'] ?? null);
         $total = $count($usage['total_tokens'] ?? null);
+        $cacheRead = $count($usage['prompt_tokens_details']['cached_tokens'] ?? null);
+        $reasoning = $count($usage['completion_tokens_details']['reasoning_tokens'] ?? null);
 
-        if ($previous === null && $prompt === null && $completion === null && $total === null) {
-            return null;
+        if ($prompt === null && $completion === null && $total === null) {
+            if ($previous === null || ($cacheRead === null && $reasoning === null)) {
+                return $chunkUsage ?? $previous;
+            }
         }
 
         $mergedPrompt = $prompt ?? $previous->promptTokens ?? 0;
@@ -480,9 +484,9 @@ class OpenAICompatibleProvider extends AbstractProvider implements StructuredStr
             promptTokens: $mergedPrompt,
             completionTokens: $mergedCompletion,
             totalTokens: $total ?? $previous->totalTokens ?? 0,
-            cacheReadTokens: $count($usage['prompt_tokens_details']['cached_tokens'] ?? null) ?? $previous?->cacheReadTokens,
-            cacheWriteTokens: $cacheWrite ?? $previous?->cacheWriteTokens,
-            reasoningTokens: $count($usage['completion_tokens_details']['reasoning_tokens'] ?? null) ?? $previous?->reasoningTokens,
+            cacheReadTokens: $cacheRead ?? $previous?->cacheReadTokens,
+            cacheWriteTokens: $chunkUsage->cacheWriteTokens ?? $previous?->cacheWriteTokens,
+            reasoningTokens: $reasoning ?? $previous?->reasoningTokens,
         );
     }
 

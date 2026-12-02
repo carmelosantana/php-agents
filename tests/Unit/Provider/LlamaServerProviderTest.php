@@ -169,10 +169,10 @@ test('LlamaServerProvider reads the final chunk timings as usage when include_us
         ]);
 });
 
-test('LlamaServerProvider replaces earlier usage with the final timings snapshot', function () {
+test('LlamaServerProvider replaces earlier usage with the final timings snapshot', function (array $usage) {
     $client = new MockHttpClient(new MockResponse(llamaServerBody([
         llamaServerChunk(['content' => 'Hi']) + ['usage' => ['prompt_tokens' => 1, 'completion_tokens' => 1]],
-        llamaServerChunk([], 'stop') + ['timings' => ['prompt_n' => 3, 'cache_n' => 2, 'predicted_n' => 7]],
+        llamaServerChunk([], 'stop') + ['timings' => ['prompt_n' => 3, 'cache_n' => 2, 'predicted_n' => 7]] + $usage,
     ], done: false)));
     $provider = new LlamaServerProvider(model: 'local', httpClient: $client);
 
@@ -181,7 +181,27 @@ test('LlamaServerProvider replaces earlier usage with the final timings snapshot
         new TextDelta('Hi'),
         new Finish(ProviderFinishReason::Stop, 'stop', new Usage(5, 7, 12, cacheReadTokens: 2), 'qwen2.5-1.5b-instruct-q4_k_m.gguf', complete: true),
     ]);
-});
+})->with([
+    'missing usage' => [[]],
+    'empty usage object' => [['usage' => (object) []]],
+]);
+
+test('LlamaServerProvider keeps earlier usage when the final timings overflow', function (array $timings) {
+    $client = new MockHttpClient(new MockResponse(llamaServerBody([
+        llamaServerChunk(['content' => 'Hi']) + ['usage' => ['prompt_tokens' => 1, 'completion_tokens' => 1]],
+        llamaServerChunk([], 'stop') + ['timings' => $timings],
+    ])));
+    $provider = new LlamaServerProvider(model: 'local', httpClient: $client);
+
+    // Without the range checks, an overflowing sum reaches the Usage constructor as a float.
+    expect(iterator_to_array($provider->streamEvents([new UserMessage('hi')]), false))->toEqual([
+        new TextDelta('Hi'),
+        new Finish(ProviderFinishReason::Stop, 'stop', new Usage(1, 1, 2), 'qwen2.5-1.5b-instruct-q4_k_m.gguf', complete: true),
+    ]);
+})->with([
+    'prompt sum overflows' => [['prompt_n' => PHP_INT_MAX, 'cache_n' => 1, 'predicted_n' => 1]],
+    'total sum overflows' => [['prompt_n' => PHP_INT_MAX - 1, 'cache_n' => 1, 'predicted_n' => 1]],
+]);
 
 test('LlamaServerProvider chat() returns llama-server reasoning_content as the response reasoning', function () {
     $requests = [];

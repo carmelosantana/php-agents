@@ -98,11 +98,11 @@ test('streamEvents yields one complete Finish after the usage chunk and [DONE]',
         ->and($events[2]->complete)->toBeTrue();
 });
 
-test('streamEvents merges counts from partial usage frames', function (array $initial, array $final, Usage $expected) {
+test('streamEvents merges counts from partial usage frames', function (array $initial, array $final, Usage $expected, bool $done = false) {
     $events = openAIStreamEvents([
         ['choices' => [['delta' => ['content' => 'Hi']]], 'usage' => $initial],
         openAIFinishChunk('stop') + ['usage' => $final],
-    ], done: false);
+    ], done: $done);
 
     expect($events)->toEqual([
         new TextDelta('Hi'),
@@ -126,6 +126,13 @@ test('streamEvents merges counts from partial usage frames', function (array $in
         ['prompt_tokens' => 100, 'completion_tokens' => 1, 'prompt_tokens_details' => ['cached_tokens' => 60]],
         ['completion_tokens' => 5],
         new Usage(100, 5, 105, cacheReadTokens: 60),
+    ],
+    // Defaulting the total to zero or dropping earlier reasoning loses reported counts.
+    'details-only update' => [
+        ['prompt_tokens' => 10, 'completion_tokens' => 5, 'total_tokens' => 20, 'completion_tokens_details' => ['reasoning_tokens' => 2]],
+        ['prompt_tokens_details' => ['cached_tokens' => 4]],
+        new Usage(10, 5, 20, cacheReadTokens: 4, reasoningTokens: 2),
+        true,
     ],
 ]);
 
