@@ -491,3 +491,63 @@ test('streamEvents reports complete false and throws on an in-band error frame',
         // Fails if reporting after the throw leaves complete unset.
         ->and($listener->reports[0]->complete)->toBeFalse();
 });
+
+// The usage chunk after finish_reason is OpenAI's last frame before [DONE]: Finish comes there.
+test('streamEvents finishes complete at the usage chunk after the finish, without waiting', function (array $tail) {
+    $client = new MockHttpClient([new MockResponse([
+        openAIEventsBody([
+            openAIFinishChunk('stop'),
+            ['choices' => [], 'usage' => ['prompt_tokens' => 4, 'completion_tokens' => 2, 'total_tokens' => 6]],
+        ], false),
+        ...$tail,
+    ])]);
+    $provider = (new OpenAICompatibleProvider(model: 'gpt-4o', apiKey: 'key', httpClient: $client))
+        ->withRequestLimits(new RequestLimits(tickInterval: 0.0));
+
+    $events = iterator_to_array($provider->streamEvents([new UserMessage('hi')]), false);
+
+    // Fails if Finish waits for [DONE]: the stall throws TimeoutException, EOF ends complete: false.
+    expect($events)->toEqual([
+        new Finish(ProviderFinishReason::Stop, 'stop', new Usage(4, 2, 6), 'gpt-4o-2024', complete: true),
+    ]);
+})->with(['then a stall' => [['']], 'then EOF' => [[]]]);
+
+test('streamEvents is complete when [DONE] has no space after the colon', function () {
+    $client = new MockHttpClient([new MockResponse(openAIEventsBody([openAIFinishChunk('stop')], false) . "data:[DONE]\n\n")]);
+    $provider = new OpenAICompatibleProvider(model: 'gpt-4o', apiKey: 'key', httpClient: $client);
+
+    $events = iterator_to_array($provider->streamEvents([new UserMessage('hi')]), false);
+
+    // Fails if the parser misses "data:[DONE]": EOF without [DONE] ends complete: false.
+    expect($events[array_key_last($events)]->complete)->toBeTrue();
+});
+
+test('streamEvents keeps the usage on an in-band error frame for the usage report', function (array $frame) {
+    $client = new MockHttpClient([new MockResponse(openAIEventsBody([
+        ['model' => 'gpt-4o-2024', 'choices' => [['delta' => ['content' => 'partial']]]],
+        openAIFinishChunk('stop'),
+        $frame,
+    ]))]);
+    $listener = new class implements CarmeloSantana\PHPAgents\Contract\UsageListener {
+        /** @var list<CarmeloSantana\PHPAgents\Provider\UsageReport> */
+        public array $reports = [];
+
+        public function onUsage(CarmeloSantana\PHPAgents\Provider\UsageReport $report): void
+        {
+            $this->reports[] = $report;
+        }
+    };
+    $provider = (new OpenAICompatibleProvider(model: 'gpt-4o', apiKey: 'key', httpClient: $client))->withUsageListener($listener);
+
+    expect(fn () => iterator_to_array($provider->streamEvents([new UserMessage('hi')]), false))
+        ->toThrow(ProviderException::class, 'upstream died');
+
+    // Fails if the error frame throws before its usage is read.
+    expect($listener->reports)->toHaveCount(1)
+        ->and($listener->reports[0]->usage)->toEqual(new Usage(100, 40, 140))
+        ->and($listener->reports[0]->failed)->toBeTrue()
+        ->and($listener->reports[0]->complete)->toBeFalse();
+})->with([
+    'untyped' => [['error' => ['message' => 'upstream died', 'code' => 502], 'usage' => ['prompt_tokens' => 100, 'completion_tokens' => 40, 'total_tokens' => 140]]],
+    'typed' => [['type' => 'error', 'error' => ['message' => 'upstream died', 'type' => 'server_error'], 'usage' => ['prompt_tokens' => 100, 'completion_tokens' => 40, 'total_tokens' => 140]]],
+]);

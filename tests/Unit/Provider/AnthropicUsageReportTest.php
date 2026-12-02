@@ -52,7 +52,9 @@ function anthropicUsageResponse(?string $streamEnd = null): MockResponse
             ['type' => 'content_block_delta', 'delta' => ['type' => 'text_delta', 'text' => 'yes']],
             ...($streamEnd === 'error'
                 ? [['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Overloaded']]]
-                : [['type' => 'message_delta', 'delta' => ['stop_reason' => 'end_turn']], ['type' => 'message_stop']]),
+                : ($streamEnd === 'error-with-usage'
+                ? [['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Overloaded'], 'usage' => ['output_tokens' => 40]]]
+                : [['type' => 'message_delta', 'delta' => ['stop_reason' => 'end_turn']], ['type' => 'message_stop']])),
         ];
         $body = implode('', array_map(static fn (array $event): string => 'data: ' . json_encode($event) . "\n\n", $events));
     }
@@ -194,3 +196,17 @@ test('Anthropic recovers the last held output usage when streaming ends without 
         ->and($listener->reports[0]->usage)->toEqual(new Usage(15, 9, 24, 3, 2))
         ->and($listener->reports[0]->complete)->toBeFalse();
 })->with(['abandon' => [false], 'throw' => [true]]);
+
+test('Anthropic stream failure keeps the usage carried on the error event', function () {
+    $listener = anthropicUsageListener();
+    $provider = (new AnthropicProvider(model: 'requested-model', httpClient: new MockHttpClient(anthropicUsageResponse('error-with-usage'))))
+        ->withUsageListener($listener);
+
+    expect(fn () => iterator_to_array($provider->streamEvents([new UserMessage('Answer the question')])))
+        ->toThrow(ProviderException::class, 'Overloaded');
+
+    // Fails if the error event throws before its usage is merged: output stays at 5.
+    expect($listener->reports)->toHaveCount(1)
+        ->and($listener->reports[0]->usage?->completionTokens)->toBe(40)
+        ->and($listener->reports[0]->failed)->toBeTrue();
+});

@@ -428,6 +428,9 @@ final class AnthropicProvider extends AbstractProvider implements StructuredStre
 
                 return;
             } elseif ($eventType === 'error') {
+                // Usage on the error event still reaches the usage report.
+                $usage = $this->mergeStreamUsage($usage, $json);
+
                 throw ProviderException::streamError(
                     (string) ($json['error']['type'] ?? 'error'),
                     (string) ($json['error']['message'] ?? 'unknown stream error'),
@@ -482,7 +485,7 @@ final class AnthropicProvider extends AbstractProvider implements StructuredStre
     {
         $update = match ($payload['type'] ?? null) {
             'message_start' => $payload['message']['usage'] ?? null,
-            'message_delta' => $payload['usage'] ?? null,
+            'message_delta', 'error' => $payload['usage'] ?? null,
             default => null,
         };
 
