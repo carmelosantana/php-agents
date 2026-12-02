@@ -347,8 +347,8 @@ php-agents can load settings from an `openclaw.json` configuration file:
 
 ## Next Steps
 
-- [Architecture](architecture.md) — how all the pieces fit together
-- [Providers](providers.md) — provider feature matrix and configuration
-- [Tools & Toolkits](tools-and-toolkits.md) — parameter types, execution policies, publishing packages
-- [Agents](agents.md) — extending AbstractAgent, the run loop, observers, cancellation
-- [Memory](memory.md) — vector stores, embedding providers
+- [Architecture](ARCHITECTURE.md) — how all the pieces fit together
+- [Providers](PROVIDERS.md) — provider feature matrix and configuration
+- [Tools & Toolkits](TOOLS-AND-TOOLKITS.md) — parameter types, execution policies, publishing packages
+- [Agents](AGENTS.md) — extending AbstractAgent, the run loop, observers, cancellation
+- [Memory](MEMORY.md) — vector stores, embedding providers
