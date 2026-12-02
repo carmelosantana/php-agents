@@ -13,8 +13,11 @@ use Symfony\Component\HttpClient\Exception\TimeoutException;
 use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\HttpClient\Response\ResponseStream;
 use Symfony\Contracts\HttpClient\Exception\ClientExceptionInterface;
 use Symfony\Contracts\HttpClient\Exception\ServerExceptionInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
+use Symfony\Contracts\HttpClient\ResponseStreamInterface;
 use Tests\Support\Http\ScriptedStreamClient;
 
 /**
@@ -23,10 +26,11 @@ use Tests\Support\Http\ScriptedStreamClient;
  * @param list<string> $chunks
  * @param array<string, mixed> $responseInfo
  */
-function makeParser(array $chunks, ?int $maxLineBytes = null, array $responseInfo = []): SseStreamParser
+function makeParser(array $chunks, ?int $maxLineBytes = null, array $responseInfo = [], ?MockHttpClient $client = null): SseStreamParser
 {
     $response = new MockResponse($chunks, $responseInfo + ['http_code' => 200]);
-    $client = new MockHttpClient([$response]);
+    $client ??= new MockHttpClient();
+    $client->setResponseFactory([$response]);
 
     // The response must be issued by MockHttpClient before stream() works.
     // We call request() to bind the response to the client.
@@ -71,6 +75,101 @@ test('skips [DONE] sentinel', function () {
 
     expect($events)->toHaveCount(1)
         ->and($events[0]['id'])->toBe('1');
+});
+
+// Killed by never setting the marker or treating ordinary EOF as [DONE].
+test('records whether a complete [DONE] line was read', function (string $tail, bool $sawDone) {
+    $parser = makeParser(["data: {\"a\":1}\n\n" . $tail]);
+    iterator_to_array($parser->events());
+
+    expect($parser->sawDone())->toBe($sawDone);
+})->with([
+    'marker' => ["data: [DONE]\n\n", true],
+    'no marker' => ['', false],
+]);
+
+// Killed by ignoring the partial line or marking the end while the iterator is suspended.
+test('records a clean end only after iteration ends with an empty line buffer', function (string $tail, bool $clean) {
+    $parser = makeParser(["data: {\"a\":1}\n\n" . $tail]);
+    $events = $parser->events();
+
+    expect($events->current())->toBe(['a' => 1])
+        ->and($parser->endedCleanly())->toBeFalse();
+
+    $events->next();
+
+    expect($events->valid())->toBeFalse()
+        ->and($parser->endedCleanly())->toBe($clean);
+})->with([
+    'line boundary' => ['', true],
+    'mid-line EOF' => ['data: {"part', false],
+]);
+
+// Killed by returning no held payloads, decoding the trailing partial line, or advancing the HTTP stream.
+test('recovers complete held payloads after abandoning the iterator without another read', function () {
+    $client = new class extends MockHttpClient {
+        public int $chunksRead = 0;
+
+        public function stream(ResponseInterface|iterable $responses, ?float $timeout = null): ResponseStreamInterface
+        {
+            $stream = parent::stream($responses, $timeout);
+
+            return new ResponseStream((function () use ($stream): Generator {
+                foreach ($stream as $response => $chunk) {
+                    ++$this->chunksRead;
+                    yield $response => $chunk;
+                }
+            })());
+        }
+    };
+    $parser = makeParser([
+        "data: {\"a\":1}\n\ndata: {\"usage\":{\"total_tokens\":9}}\n\ndata: {\"part",
+        "\":2}\n\ndata: {\"usage\":{\"total_tokens\":10}}\n\n",
+    ], client: $client);
+
+    foreach ($parser->events() as $event) {
+        expect($event)->toBe(['a' => 1]);
+        break;
+    }
+    $chunksRead = $client->chunksRead;
+
+    expect($parser->heldPayloads())->toBe([['usage' => ['total_tokens' => 9]]])
+        ->and($client->chunksRead)->toBe($chunksRead);
+});
+
+// Killed by attempting to decode every line as data, accepting scalars, or decoding malformed JSON with exceptions.
+test('skips malformed JSON, comments, scalars and [DONE] when scanning held lines', function () {
+    $parser = makeParser([
+        "data: {\"a\":1}\ndata: {oops\n: {\"comment\":true}\ndata: 4\ndata: [DONE]\ndata: {\"b\":2}\r\n",
+    ]);
+    $events = $parser->events();
+    expect($events->current())->toBe(['a' => 1]);
+
+    expect($parser->heldPayloads())->toBe([['b' => 2]])
+        ->and($parser->sawDone())->toBeFalse();
+});
+
+// Killed by throwing for a held line over the cap or decoding it anyway.
+test('returns no held payloads when a complete held line exceeds the line cap', function () {
+    $line = 'data: {"v":"' . str_repeat('x', 65 - 14) . '"}';
+    $parser = makeParser(["data: {}\n" . $line . "\n"], maxLineBytes: 64);
+    $events = $parser->events();
+    expect($events->current())->toBe([]);
+
+    expect($parser->heldPayloads())->toBe([]);
+});
+
+// Killed by decoding the same held chunk twice or consuming its lines in the event iterator.
+test('clears the held payloads after one scan and leaves event iteration intact', function () {
+    $parser = makeParser(["data: {\"a\":1}\ndata: {\"b\":2}\ndata: {\"c\":3}"]);
+    $events = $parser->events();
+    expect($events->current())->toBe(['a' => 1]);
+
+    expect($parser->heldPayloads())->toBe([['b' => 2]])
+        ->and($parser->heldPayloads())->toBe([]);
+
+    $events->next();
+    expect($events->current())->toBe(['b' => 2]);
 });
 
 test('skips non-data lines (event, id, comments)', function () {
