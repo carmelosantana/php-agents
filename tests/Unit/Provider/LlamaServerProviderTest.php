@@ -142,7 +142,7 @@ test('LlamaServerProvider streams llama-server tool_calls as ToolInputStart/Delt
             new ToolInputDelta(0, 'Zx9', '{"a":42,'),
             new ToolInputDelta(0, 'Zx9', '"b":58}'),
             new ToolInputEnd(0, 'Zx9', 'add', ['a' => 42, 'b' => 58]),
-            new Finish(ProviderFinishReason::ToolUse, 'tool_calls', new Usage(42, 21, 63, cacheReadTokens: 4), 'qwen2.5-1.5b-instruct-q4_k_m.gguf'),
+            new Finish(ProviderFinishReason::ToolUse, 'tool_calls', new Usage(42, 21, 63, cacheReadTokens: 4), 'qwen2.5-1.5b-instruct-q4_k_m.gguf', complete: true),
         ]);
 });
 
@@ -165,7 +165,7 @@ test('LlamaServerProvider reads the final chunk timings as usage when include_us
             new TextDelta('Hel'),
             new TextDelta('lo'),
             // prompt = prompt_n + cache_n, as usage_json_oaicompat() counts it.
-            new Finish(ProviderFinishReason::MaxTokens, 'length', new Usage(42, 21, 63, cacheReadTokens: 4), 'qwen2.5-1.5b-instruct-q4_k_m.gguf'),
+            new Finish(ProviderFinishReason::MaxTokens, 'length', new Usage(42, 21, 63, cacheReadTokens: 4), 'qwen2.5-1.5b-instruct-q4_k_m.gguf', complete: true),
         ]);
 });
 
