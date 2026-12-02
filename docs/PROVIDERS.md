@@ -792,6 +792,29 @@ and bidi characters into spaces and cuts them to 128 characters plus `…` (see 
 ## Usage listener
 
 Usage listeners are available starting in 0.19.
+
+```php
+use CarmeloSantana\PHPAgents\Contract\UsageListener;
+use CarmeloSantana\PHPAgents\Contract\UsageReporting;
+use CarmeloSantana\PHPAgents\Message\UserMessage;
+use CarmeloSantana\PHPAgents\Provider\UsageReport;
+
+if ($provider instanceof UsageReporting) {
+    $provider = $provider->withUsageListener(new class implements UsageListener {
+        public function onUsage(UsageReport $report): void
+        {
+            printf(
+                "%s %s: %s tokens\n",
+                $report->operation,
+                $report->model,
+                $report->usage?->totalTokens ?? 'unknown',
+            );
+        }
+    });
+    $provider->chat([new UserMessage('Hello!')]);
+}
+```
+
 Implement `CarmeloSantana\PHPAgents\Contract\UsageListener::onUsage(UsageReport $report)` and pass
 the listener to `withUsageListener()` on a provider that implements `UsageReporting`. The method
 returns a provider copy with the supplied listener. Copies made with `withModel()` or
@@ -799,7 +822,7 @@ returns a provider copy with the supplied listener. Copies made with `withModel(
 `CarmeloSantana\PHPAgents\Provider\CompositeUsageListener` to `withUsageListener()`. The composite
 isolates failures in each listener. If a listener throws out of `onUsage()`, the provider catches
 it and warns through its logger with only the exception class. The call's result or exception is
-preserved. See the [README example](../README.md#usage-listener).
+preserved.
 
 The listener receives one `CarmeloSantana\PHPAgents\Provider\UsageReport` per inference HTTP
 request or CLI run. `operation` is `chat`, `stream` (for `stream()` and `streamEvents()`) or

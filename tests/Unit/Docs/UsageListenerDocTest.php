@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 use Tests\Support\Docs\SnippetRunner;
 
-test('UsageListenerDoc the README example prints usage for one request', function () {
-    $readme = (string) file_get_contents(dirname(__DIR__, 3) . '/README.md');
-    expect(preg_match('/^## Usage listener\n[^\x60]*?^\x60\x60\x60php\n(.*?)^\x60\x60\x60$/ms', $readme, $block))->toBe(1);
+test('UsageListenerDoc the Providers example prints usage for one request', function () {
+    $doc = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/PROVIDERS.md');
+    expect(preg_match('/^## Usage listener\n[^\x60]*?^\x60\x60\x60php\n(.*?)^\x60\x60\x60$/ms', $doc, $block))->toBe(1);
 
     $result = json_decode(SnippetRunner::run(<<<'PHP'
         <?php
