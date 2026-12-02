@@ -64,7 +64,8 @@ PHP 8.4+ with `curl`, `json` and `mbstring`.
 ```php
 new OllamaProvider(model: 'llama3.2');                                                     // local, no key
 new AnthropicProvider(model: 'claude-sonnet-5-5', apiKey: getenv('ANTHROPIC_API_KEY'));
-new OpenAICompatibleProvider(model: 'gpt-4o', apiKey: getenv('OPENAI_API_KEY'));
+new OpenAICompatibleProvider(model: 'gpt-4o', apiKey: getenv('OPENAI_API_KEY'),
+    baseUrl: 'https://api.openai.com/v1');                                                 // default is local Ollama
 new OpenAIResponsesProvider(model: 'gpt-4o', apiKey: getenv('OPENAI_API_KEY'));
 new GeminiProvider(model: 'gemini-2.5-flash', apiKey: getenv('GEMINI_API_KEY'));
 new XAIProvider(model: 'grok-3', apiKey: getenv('XAI_API_KEY'));

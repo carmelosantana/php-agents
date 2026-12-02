@@ -52,3 +52,14 @@ test('every method the common paths table calls exists', function () use ($root)
         )->toBeTrue("README common paths call a missing method: {$method}()");
     }
 });
+
+test('every README OpenAICompatibleProvider names its baseUrl', function () use ($root) {
+    $readme = (string) file_get_contents($root . '/README.md');
+    preg_match_all('/new OpenAICompatibleProvider\((.*?)\);/s', $readme, $m);
+
+    // OpenAICompatibleProvider defaults to local Ollama, so a hosted model without baseUrl posts to localhost.
+    expect($m[1])->not->toBeEmpty();
+    foreach ($m[1] as $args) {
+        expect($args)->toContain('baseUrl:');
+    }
+});
