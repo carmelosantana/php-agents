@@ -213,15 +213,22 @@ test('streamEvents drops a call whose args nest past the depth cap and finishes 
         ->and($events[1])->toEqual(new Finish(ProviderFinishReason::Error, 'STOP', null, 'gemini-2.5-flash', complete: true));
 });
 
-test('streamEvents maps a blocked prompt to ContentFilter with the block reason as raw reason', function () {
-    $events = geminiStreamEvents([
+test('streamEvents maps a blocked prompt to ContentFilter and reports complete at a clean EOF', function (string $tail, bool $complete) {
+    $body = geminiEventsBody([
         ['promptFeedback' => ['blockReason' => 'SAFETY'], 'usageMetadata' => ['promptTokenCount' => 3, 'totalTokenCount' => 3]],
-    ]);
+    ]) . $tail;
+    $client = new MockHttpClient(new MockResponse($body));
+    $provider = new GeminiProvider(model: 'gemini-2.5-flash', apiKey: 'key', httpClient: $client);
+    $events = iterator_to_array($provider->streamEvents([]), false);
 
+    // Fails if completion ignores blockReason or disregards a partial line.
     expect($events)->toEqual([
-        new Finish(ProviderFinishReason::ContentFilter, 'SAFETY', new Usage(3, 0, 3), 'gemini-2.5-flash', complete: false),
+        new Finish(ProviderFinishReason::ContentFilter, 'SAFETY', new Usage(3, 0, 3), 'gemini-2.5-flash', complete: $complete),
     ]);
-});
+})->with([
+    'clean EOF' => ['', true],
+    'partial line at EOF' => ['data: {"usageMetadata":', false],
+]);
 
 test('streamEvents folds post-finish usage-only chunks into the single Finish at EOF', function () {
     $events = geminiStreamEvents([

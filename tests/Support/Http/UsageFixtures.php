@@ -307,7 +307,7 @@ final class UsageFixture implements UsageListener
     {
         return match ($this->format) {
             'anthropic', 'chat-completions', 'responses', 'gemini' => new Usage(12, 5, 17),
-            'cli' => null,
+            default => null,
         };
     }
 

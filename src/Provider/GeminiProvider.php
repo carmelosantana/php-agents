@@ -248,7 +248,7 @@ final class GeminiProvider extends AbstractProvider implements StructuredStreami
         /** @var array{reason: ProviderFinishReason, raw: string}|null $finish */
         $finish = null;
 
-        $sawFinishReason = false;
+        $sawEndMarker = false;
 
         foreach ($parser->events() as $json) {
             if ($json instanceof Tick) {
@@ -266,7 +266,8 @@ final class GeminiProvider extends AbstractProvider implements StructuredStreami
             $usage = $this->parseUsage($json) ?? $usage;
             $candidate = $json['candidates'][0] ?? [];
             $rawFinish = $candidate['finishReason'] ?? null;
-            $sawFinishReason = $sawFinishReason || is_string($rawFinish);
+            $blockReason = $json['promptFeedback']['blockReason'] ?? null;
+            $sawEndMarker = $sawEndMarker || is_string($rawFinish) || $blockReason !== null;
 
             if ($finish !== null) {
                 continue;
@@ -317,7 +318,6 @@ final class GeminiProvider extends AbstractProvider implements StructuredStreami
                 }
             }
 
-            $blockReason = $json['promptFeedback']['blockReason'] ?? null;
             if ($rawFinish === null && $blockReason === null) {
                 continue;
             }
@@ -338,7 +338,7 @@ final class GeminiProvider extends AbstractProvider implements StructuredStreami
 
         yield $finish === null
             ? new Finish(ProviderFinishReason::Error, usage: $usage, model: $this->model, complete: false)
-            : new Finish($finish['reason'], $finish['raw'], $usage, $this->model, complete: $sawFinishReason && $parser->endedCleanly());
+            : new Finish($finish['reason'], $finish['raw'], $usage, $this->model, complete: $sawEndMarker && $parser->endedCleanly());
     }
 
     public function structured(array $messages, string $schema, array $options = []): mixed
