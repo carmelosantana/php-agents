@@ -1,5 +1,17 @@
 # Upgrading
 
+## Upgrading to 0.24.1
+
+0.24.1 changes when an OpenAI-compatible stream ends, reads `data:` lines without the space, and keeps usage on in-band error frames.
+
+### Behaviour changes
+
+| Change | Who is affected | What to do |
+|--------|-----------------|------------|
+| OpenAI-compatible streams yield `Finish` with `complete: true` at the usage chunk after the finish reason, as before 0.23.0 rather than waiting for `[DONE]`. A stream that stalls or closes after that chunk no longer waits for the idle timeout or ends `complete: false`. A frame after the usage chunk, including an `error` frame, is not read. Without a usage chunk, `[DONE]` still marks the end. | Consumers of OpenAI-compatible streams | Nothing, unless you relied on an error frame after the usage chunk |
+| `SseStreamParser` reads `data:` lines with or without the space after the colon, `data:[DONE]` included, as SSE allows. | Servers that send `data:` without the space | Nothing |
+| The usage carried on an in-band error frame (OpenAI-compatible) or `error` event (Anthropic) reaches the `UsageReport` before the stream throws. | Usage listeners metering failed streams | Use the reported usage; the report says `failed` and `complete: false` |
+
 ## Upgrading to 0.24.0
 
 0.24.0 drives `claude` and `codex` on a user's subscription login. See

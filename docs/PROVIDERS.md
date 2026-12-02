@@ -828,16 +828,23 @@ and bidi characters into spaces and cuts them to 128 characters plus `…` (see 
 
 | Provider or adapter | End marker |
 | --- | --- |
-| OpenAI-compatible and its subclasses | `data: [DONE]` |
+| OpenAI-compatible and its subclasses | `data: [DONE]`, or a usage chunk at or after the `finish_reason` chunk |
 | Anthropic | `message_stop` |
 | OpenAI Responses | `response.completed`, `response.incomplete` or `response.failed` |
 | Gemini | A chunk carrying `finishReason` or `promptFeedback.blockReason`, followed by the end of the stream with no partial line held |
 | `CliProvider` | The adapter's end event (Claude `result` or Codex `turn.completed`) and a clean exit |
 | `StreamsEventsFromResponses` | A `chat()` response it received whole |
 
-OpenAI-compatible streams wait for `[DONE]` before yielding a completed `Finish`. The last
-usage frame before `[DONE]` supplies the usage, including when it arrives after the finish
-reason. A `[DONE]` without a `finish_reason` still yields `Finish(Error)` with `complete: true`.
+OpenAI-compatible streams yield a completed `Finish` at the first chunk from the
+`finish_reason` chunk onward that carries `usage`. OpenAI sends that usage chunk last, right
+before `[DONE]`, so the stream doesn't wait for `[DONE]` or for the connection to close. A frame
+after that chunk, an `error` frame included, isn't read. Without a usage chunk, `[DONE]` is the
+end marker. A `[DONE]` without a `finish_reason` still yields `Finish(Error)` with
+`complete: true`.
+
+An in-band `error` frame throws `ProviderException`. Usage carried on that frame, or on
+Anthropic's `error` event, still reaches the usage report, which says `failed` with
+`complete: false`.
 
 `CliProvider` recognises `result` as the end marker for `ClaudeCliVendorAdapter` and
 `turn.completed` for `CodexCliVendorAdapter`.

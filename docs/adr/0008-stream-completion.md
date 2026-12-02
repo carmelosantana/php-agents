@@ -19,7 +19,7 @@ For a stream, `complete` has these meanings.
 
 | Provider or adapter | End marker |
 | --- | --- |
-| OpenAI-compatible and its subclasses | `data: [DONE]` |
+| OpenAI-compatible and its subclasses | `data: [DONE]`, or a usage chunk at or after the `finish_reason` chunk |
 | Anthropic | `message_stop` |
 | OpenAI Responses | `response.completed`, `response.incomplete` or `response.failed` |
 | Gemini | A chunk carrying `finishReason` or `promptFeedback.blockReason`, followed by the end of the stream with no partial line held |
@@ -28,6 +28,12 @@ For a stream, `complete` has these meanings.
 
 A clean stream through any other streaming adapter reports `complete: null`. For adapters using
 the blocking fallback for `streamEvents()`, a parsed result and a clean exit give `complete: true`.
+
+For OpenAI-compatible streams a usage chunk at or after the `finish_reason` chunk also ends the
+stream (since 0.24.1). OpenAI sends that chunk last before `[DONE]`. Waiting on for `[DONE]`
+reported a fully generated, fully metered answer as cut off when the connection closed or
+stalled first, and a consumer retrying it started a second billable generation. A late `error`
+frame after the usage chunk is no longer read, which is the cheaper of the two failures.
 
 The finish reason keeps its existing meaning. Receiving `[DONE]` without a `finish_reason`
 still yields `Finish(Error)` with `complete: true`. A stream's `UsageReport::$complete` matches
