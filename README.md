@@ -11,8 +11,9 @@
 **php-agents runs tool-using AI agents in plain PHP.** Give an agent a model and some tools; it
 calls the model, runs the tools the model asks for, feeds the results back, and stops when the
 model has an answer. One interface covers Ollama, llama.cpp, OpenAI (Chat and Responses),
-Anthropic, Gemini, xAI, Mistral, OpenRouter and any OpenAI-compatible endpoint. It depends only on
-`symfony/http-client` and `psr/log`.
+Anthropic, Gemini, xAI, Mistral, OpenRouter, any OpenAI-compatible endpoint and the Claude Code
+CLI. It also ships an MCP client and an MCP server. It depends only on `symfony/http-client` and
+`psr/log`.
 
 ## Quick start
 
@@ -51,7 +52,11 @@ PHP 8.4+ with `curl`, `json` and `mbstring`.
 | Stop a run mid-stream | `new Agent($provider, cancellationToken: $token)`; the run ends `AgentFinishReason::Cancelled` |
 | Stream without an agent | `foreach ($provider->stream($messages) as $chunk) echo $chunk->content;`, or `streamEvents()` for typed events |
 | Typed data out | `StructuredOutput::extract($provider, $messages, ['type' => 'object', ...])` returns an array |
+| Stream typed data | `$provider->structuredEvents($messages, $schema)`, see [Structured streaming](docs/PROVIDERS.md#structured-streaming) |
+| Track token usage | `$provider->withUsageListener($listener)`, see [Usage listener](docs/PROVIDERS.md#usage-listener) |
+| Cap timeouts and response size | `$provider->withRequestLimits(new RequestLimits(idleTimeout: 120.0))`, see [Request limits](docs/PROVIDERS.md#request-limits) |
 | A remote MCP server's tools | `McpClient` + `McpToolkit` with pinned fingerprints, see [Tools & Toolkits](docs/TOOLS-AND-TOOLKITS.md) |
+| Serve your tools over MCP | `Mcp\Server\Server` + `HttpAdapter` behind your own route, see [MCP Server](docs/mcp-server.md) |
 | Pick a provider from config | `ProviderFactory::fromModelString('anthropic/claude-sonnet-5-5')` (reads the key from env) |
 
 ## Providers
@@ -59,7 +64,8 @@ PHP 8.4+ with `curl`, `json` and `mbstring`.
 ```php
 new OllamaProvider(model: 'llama3.2');                                                     // local, no key
 new AnthropicProvider(model: 'claude-sonnet-5-5', apiKey: getenv('ANTHROPIC_API_KEY'));
-new OpenAICompatibleProvider(model: 'gpt-4o', apiKey: getenv('OPENAI_API_KEY'));
+new OpenAICompatibleProvider(model: 'gpt-4o', apiKey: getenv('OPENAI_API_KEY'),
+    baseUrl: 'https://api.openai.com/v1');                                                 // default is local Ollama
 new OpenAIResponsesProvider(model: 'gpt-4o', apiKey: getenv('OPENAI_API_KEY'));
 new GeminiProvider(model: 'gemini-2.5-flash', apiKey: getenv('GEMINI_API_KEY'));
 new XAIProvider(model: 'grok-3', apiKey: getenv('XAI_API_KEY'));
@@ -69,51 +75,9 @@ new OpenAICompatibleProvider(model: 'meta-llama/llama-3.1-70b-instruct',        
     apiKey: getenv('OPENROUTER_API_KEY'), baseUrl: 'https://openrouter.ai/api/v1');
 ```
 
-All classes live in `CarmeloSantana\PHPAgents\Provider`. `LlamaServerProvider` and the Claude Code
-CLI provider are covered in [Providers](docs/PROVIDERS.md).
-
-| Feature | OpenAI Compatible | OpenAI Responses | Ollama | Anthropic | Gemini | xAI | Mistral |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `chat()` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `stream()` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `streamEvents()` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `structured()` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Tool calling | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Streaming + tool calls | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Image input (base64) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Image input (URL) | ✅ | ✅ | ✅ | ✅ | * | ✅ | ✅ |
-| `models()` list | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `isAvailable()` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-
-*\* Gemini does not natively support URL image references. The provider auto-downloads URL images and converts them to base64 `inlineData`.*
-
-## Usage listener
-
-Attach a listener to a configured provider to receive usage and request metadata.
-
-```php
-use CarmeloSantana\PHPAgents\Contract\UsageListener;
-use CarmeloSantana\PHPAgents\Contract\UsageReporting;
-use CarmeloSantana\PHPAgents\Message\UserMessage;
-use CarmeloSantana\PHPAgents\Provider\UsageReport;
-
-if ($provider instanceof UsageReporting) {
-    $provider = $provider->withUsageListener(new class implements UsageListener {
-        public function onUsage(UsageReport $report): void
-        {
-            printf(
-                "%s %s: %s tokens\n",
-                $report->operation,
-                $report->model,
-                $report->usage?->totalTokens ?? 'unknown',
-            );
-        }
-    });
-    $provider->chat([new UserMessage('Hello!')]);
-}
-```
-
-See [Usage listener](docs/PROVIDERS.md#usage-listener) for report fields and streaming behaviour.
+All classes live in `CarmeloSantana\PHPAgents\Provider`. Every provider supports chat, streaming,
+tool calls, structured output and image input; the [feature matrix](docs/PROVIDERS.md#provider-feature-matrix),
+`LlamaServerProvider` and the Claude Code CLI provider are in [Providers](docs/PROVIDERS.md).
 
 ## Tools and toolkits
 
@@ -157,6 +121,32 @@ Runnable examples are in [`examples/`](examples/) (repo only, not in the Compose
     </tr>
     <tr>
         <td width="42%" valign="top">
+            <a href="https://github.com/carmelosantana/alpaca-bot">
+                <img src="screenshots/alpaca-bot-screenshot-01.png" alt="Alpaca Bot chat in wp-admin" />
+            </a>
+        </td>
+        <td width="58%" valign="top">
+            <strong><a href="https://github.com/carmelosantana/alpaca-bot">Alpaca Bot</a></strong>
+            <br />
+            A privately hosted AI chat in wp-admin. Streams replies and runs WordPress tools, such as drafting a post, through php-agents.
+            <br />
+        </td>
+    </tr>
+    <tr>
+        <td width="42%" valign="top">
+            <a href="https://github.com/carmelosantana/kanboard-ai-connector">
+                <img src="screenshots/kanboard-screenshot-01.png" alt="Kanboard Subtask Generator suggesting subtasks" />
+            </a>
+        </td>
+        <td width="58%" valign="top">
+            <strong><a href="https://github.com/carmelosantana/kanboard-ai-connector">Kanboard AI Connector</a></strong>
+            <br />
+            One php-agents backend for Kanboard, with named provider profiles that plugins such as Subtask Generator share.
+            <br />
+        </td>
+    </tr>
+    <tr>
+        <td width="42%" valign="top">
             <a href="https://github.com/carmelosantana/php-llm-benchy">
                 <img src="screenshots/llm-benchy-screenshot-01.png" alt="LLM Benchy dashboard screenshot" />
             </a>
@@ -183,7 +173,7 @@ Runnable examples are in [`examples/`](examples/) (repo only, not in the Compose
     </tr>
 </table>
 
-> Building with php-agents? Lets us know on [Discord](https://discord.gg/Vc29xdvGAH) or open a PR to add your project to the list!
+> Building with php-agents? Let us know on [Discord](https://discord.gg/Vc29xdvGAH) or open a PR to add your project to the list!
 
 ## License
 

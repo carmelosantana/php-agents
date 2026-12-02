@@ -63,8 +63,13 @@ $greet = new Tool(
 | `EnumParameter` | `string` (enum) | `values: string[]` |
 | `ArrayParameter` | `array` | `items: Parameter` |
 | `ObjectParameter` | `object` | `properties: Parameter[]` |
+| `MapParameter` | `object` (free-form keys) | `additionalProperties: bool\|array` (default `true`) |
+
+Every parameter is required unless you pass `required: false`.
 
 ```php
+use CarmeloSantana\PHPAgents\Tool\Tool;
+use CarmeloSantana\PHPAgents\Tool\ToolResult;
 use CarmeloSantana\PHPAgents\Tool\Parameter\{
     StringParameter,
     NumberParameter,
@@ -80,16 +85,18 @@ $tool = new Tool(
     parameters: [
         new StringParameter('title', 'Event title', required: true),
         new StringParameter('date', 'ISO 8601 date', required: true),
-        new NumberParameter('duration', 'Duration in minutes'),
-        new BoolParameter('recurring', 'Whether the event repeats'),
+        new NumberParameter('duration', 'Duration in minutes', required: false),
+        new BoolParameter('recurring', 'Whether the event repeats', required: false),
         new EnumParameter(
             name: 'priority',
             description: 'Event priority level',
             values: ['low', 'medium', 'high'],
+            required: false,
         ),
         new ArrayParameter(
             name: 'attendees',
             description: 'List of attendee emails',
+            required: false,
             items: new StringParameter('email', 'Attendee email'),
         ),
     ],
@@ -307,7 +314,7 @@ final class GitToolkit implements ToolkitInterface
                 name: 'git_log',
                 description: 'Show recent commit history',
                 parameters: [
-                    new StringParameter('count', 'Number of commits to show'),
+                    new StringParameter('count', 'Number of commits to show', required: false),
                 ],
                 callback: fn(array $args): ToolResult => $this->execGit(
                     sprintf('log --oneline -n %d', (int) ($args['count'] ?? 10)),
@@ -317,8 +324,8 @@ final class GitToolkit implements ToolkitInterface
                 name: 'git_diff',
                 description: 'Show changes in the working tree',
                 parameters: [
-                    new StringParameter('path', 'File path to diff'),
-                    new EnumParameter('type', 'Diff type', values: ['staged', 'unstaged']),
+                    new StringParameter('path', 'File path to diff', required: false),
+                    new EnumParameter('type', 'Diff type', values: ['staged', 'unstaged'], required: false),
                 ],
                 callback: fn(array $args): ToolResult => $this->execGit(
                     sprintf(
@@ -450,6 +457,8 @@ servers over Streamable HTTP. It lists a server's tools (`tools/list`) and calls
 (`tools/call`), and under 2025-11-25 it also posts the `initialize` and
 `notifications/initialized` handshake those two need. It speaks the 2026-07-28 and the
 2025-11-25 revisions and picks between them itself.
+
+To serve your own tools to MCP clients instead, see [Hosting the MCP server](mcp-server.md).
 
 Authentication is whatever static headers you configure, sent on every request. There is no
 OAuth and no STDIO transport in this namespace (`grep -rni 'oauth\|stdio' src/` prints
@@ -588,6 +597,12 @@ lives only in that `McpClient` instance.
 | `maxResponseBytes` | `1_048_576` | the HTTP response body |
 | `maxResultBytes` | `65_536` | the text a tool result hands the model |
 | `protocolVersion` | `null` | `null` detects; `McpServer::PROTOCOL_2026` or `PROTOCOL_2025` pins |
+| `maxListBytes` | `8_388_608` | the response bodies of one `tools/list` traversal, all pages together (8 MiB) |
+| `maxListTools` | `2_048` | the tools of one `tools/list` traversal, all pages together |
+
+`listTools()` throws `McpProtocolException` once its pages pass `maxListBytes` or `maxListTools`.
+After a listing fails on a limit, `callTool()` lists again before it calls, under either protocol
+revision, and throws until a listing succeeds.
 
 A pin skips detection. A pinned 2026-07-28 that draws the 400 which would otherwise mean "not
 a 2026-07-28 server" is an error rather than a fallback, because a pin makes that 400 the
@@ -856,35 +871,34 @@ MCP tool taking no input publishes is returned, and re-encoded, as `[]`. Establi
 
 | Provider | Treatment of a raw schema |
 | --- | --- |
-| OpenAI Chat Completions | sent as written, except that a missing `required` is added as `[]`, which OpenAI insists on |
+| OpenAI Chat Completions (and `LlamaServerProvider`, xAI, Mistral) | sent as written, except that a missing `required` is added as `[]`, which OpenAI insists on |
 | OpenAI Responses | strict mode only when `StrictSchemaNormalizer::qualifies()` says the schema can be closed without changing what it accepts; otherwise the schema goes out as written with `strict: false` |
-| Gemini | rewritten: types upper-cased, `type: [X, "null"]` becomes `type: X` plus `nullable: true`, and `additionalProperties`, `$schema`, `$ref`, `$defs`, `definitions` and `patternProperties` are stripped, as are `oneOf`, `allOf`, `not`, `if`, `then`, `else`, `contains`, `prefixItems`, `additionalItems`, `propertyNames`, `dependentSchemas`, `dependentRequired` and every `x-` extension keyword, which Gemini's `Schema` has no field for, each with whatever it holds. `default` is kept. The walk descends through `properties`, `items` and the `anyOf` branches and strips at each node it reaches; a property named like a stripped keyword keeps its name. It also normalises the array members of a `properties` map held as an object, which `repair()` makes of a map keyed `"0"`, `"1"`, … in order, and the map goes out as an object; a member of that map that is itself an object goes out as written, so a lower-case `type` in it stays lower-case. Gemini's `items` is one schema, so a draft-04 tuple `items` is replaced with `{}`, which loses the tuple's per-position constraints for Gemini. A subschema under a keyword the walk neither descends into nor strips, such as `unevaluatedProperties`, is passed through unchanged |
+| Gemini | rewritten: types upper-cased, `type: [X, "null"]` becomes `type: X` plus `nullable: true`, and `additionalProperties`, `$schema`, `$ref`, `$defs`, `definitions` and `patternProperties` are stripped, as are `oneOf`, `allOf`, `not`, `if`, `then`, `else`, `contains`, `prefixItems`, `additionalItems`, `propertyNames`, `dependentSchemas`, `dependentRequired` and every `x-` extension keyword, which Gemini's `Schema` has no field for, each with whatever it holds. An `enum` that holds a non-string value is dropped, since Gemini's `enum` takes strings only. `default` is kept. The walk descends through `properties`, `items` and the `anyOf` branches and strips at each node it reaches; a property named like a stripped keyword keeps its name. It also normalises the array members of a `properties` map held as an object, which `repair()` makes of a map keyed `"0"`, `"1"`, … in order, and the map goes out as an object; a member of that map that is itself an object goes out as written, so a lower-case `type` in it stays lower-case. Gemini's `items` is one schema, so a draft-04 tuple `items` is replaced with `{}`, which loses the tuple's per-position constraints for Gemini. A subschema under a keyword the walk neither descends into nor strips, such as `unevaluatedProperties`, is passed through unchanged |
 | Ollama | rewritten more heavily: `anyOf`/`oneOf`/`allOf` are flattened to their first non-null branch, and `DEMOTABLE_KEYWORDS` — the numeric and length bounds, `pattern`, `minItems`, `maxItems`, `const`, `default` and `format` — are restated in the description before being stripped |
-| llama.cpp | the same flattening, demotion and stripping as Ollama, over the same keyword lists, and it adds `required: []` to an object node that has no `required` |
 
 A schema that OpenAI Responses cannot close is still sent whole — `strict: false` costs the
-guarantee that the model's arguments match the schema, not the schema itself. Gemini, Ollama
-and llama.cpp rewrite it, and the rewrite is lossy where it reaches: a `$ref` or a `$defs` is
+guarantee that the model's arguments match the schema, not the schema itself. Gemini and Ollama
+rewrite it, and the rewrite is lossy where it reaches: a `$ref` or a `$defs` is
 removed rather than inlined, and a node left with nothing becomes `{}`, the schema that accepts
-anything. Ollama and llama.cpp collapse an `anyOf`/`oneOf`/`allOf` to its first non-null
+anything. Ollama collapses an `anyOf`/`oneOf`/`allOf` to its first non-null
 branch. Gemini keeps every `anyOf` branch and normalises each, and removes a `oneOf` or an
 `allOf` whole.
 
-Each of the three walks a narrow set of positions, and not the same set. Gemini descends into
+The two walk a narrow set of positions, and not the same set. Gemini descends into
 each array member of a `properties` map, whether the map is held as an array or as an object,
 into a single-schema `items` and into each `anyOf` branch, and replaces a draft-04 tuple `items`
-with `{}`. Ollama and llama.cpp descend into each array member of a `properties` map held as an
+with `{}`. Ollama descends into each array member of a `properties` map held as an
 array and into an `items` held as an array, having already merged a combinator's first non-null
-branch into the node instead of descending into it. They treat a tuple `items` as one node and
-do not reach its members, and they do not reach the members of a `properties` map held as an
+branch into the node instead of descending into it. It treats a tuple `items` as one node and
+does not reach its members, and it does not reach the members of a `properties` map held as an
 object, so those members go out as written: a `minLength` there is neither demoted nor stripped.
 A subschema under any other keyword of a node the walk reaches is passed through as the server
-wrote it by all three, unless that provider strips the keyword, in which case it is removed with
-whatever it holds. The exception is an `anyOf`, `oneOf` or `allOf` under Ollama and llama.cpp,
+wrote it by both, unless that provider strips the keyword, in which case it is removed with
+whatever it holds. The exception is an `anyOf`, `oneOf` or `allOf` under Ollama,
 which is not removed whole: its first non-null branch is merged into the node, demoted and
 walked, and its other branches are dropped. Probed with a schema carrying `not: {"$ref": "…"}`
-beside a `properties.p` holding `minLength` and `format`: all three rewrote `p`, Ollama and
-llama.cpp left `not` exactly as it arrived, and Gemini removed it. So expect a tool's schema to
+beside a `properties.p` holding `minLength` and `format`: both rewrote `p`, Ollama left
+`not` exactly as it arrived, and Gemini removed it. So expect a tool's schema to
 reach these providers rewritten in some positions and untouched in others, and in neither case
 complete.
 
@@ -912,7 +926,7 @@ my-toolkit/
     "type": "library",
     "require": {
         "php": "^8.4",
-        "carmelosantana/php-agents": "^1.0"
+        "carmelosantana/php-agents": "^0.22"
     },
     "autoload": {
         "psr-4": {

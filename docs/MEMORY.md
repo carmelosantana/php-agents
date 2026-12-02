@@ -25,27 +25,34 @@ graph TB
 
 ## Vector Stores
 
-For semantic similarity search (finding memories by meaning rather than exact text), use a vector store with an embedding provider.
+For semantic similarity search (finding memories by meaning rather than exact text), use a vector store with an embedding provider. Both work on `CarmeloSantana\PHPAgents\Memory\Document`: its `content`, a `sourceType` and `sourceName` (default `memory` and `''`), `metadata` and an optional `id`. A store keeps only documents that carry an embedding.
 
 ### InMemoryVectorStore
 
 A simple in-memory vector store for development and small datasets:
 
 ```php
-use CarmeloSantana\PHPAgents\Memory\InMemoryVectorStore;
-use CarmeloSantana\PHPAgents\Embedding\OllamaEmbeddingProvider;
+<?php
 
-$embedder = new OllamaEmbeddingProvider(model: 'nomic-embed-text');
+use CarmeloSantana\PHPAgents\Embedding\OllamaEmbeddingProvider;
+use CarmeloSantana\PHPAgents\Memory\Document;
+use CarmeloSantana\PHPAgents\VectorStore\InMemoryVectorStore;
+
+$embedder = new OllamaEmbeddingProvider(modelName: 'nomic-embed-text');
 $vectorStore = new InMemoryVectorStore();
 
-// Store with embeddings
-$embedding = $embedder->embed('PHP is a server-side scripting language');
-$vectorStore->upsert('php-desc', $embedding, ['text' => 'PHP is a server-side scripting language']);
+// Embed and store documents
+$vectorStore->addDocuments($embedder->embedDocuments([
+    new Document('PHP is a server-side scripting language', id: 'php-desc'),
+    new Document('Cats sleep for most of the day', id: 'cats'),
+]));
 
-// Search by similarity
-$queryEmbedding = $embedder->embed('What programming language runs on servers?');
-$results = $vectorStore->search($queryEmbedding, limit: 3);
-// Returns nearest neighbors by cosine similarity
+// Search by similarity: Document[], highest cosine similarity first
+$results = $vectorStore->similaritySearch(
+    $embedder->embedText('What programming language runs on servers?'),
+    limit: 1,
+);
+echo $results[0]->content;
 ```
 
 ### VectorStoreInterface
@@ -53,14 +60,19 @@ $results = $vectorStore->search($queryEmbedding, limit: 3);
 ```php
 interface VectorStoreInterface
 {
-    /** Insert or update a vector with metadata. */
-    public function upsert(string $id, array $embedding, array $metadata = []): void;
+    /** Add a single document (it must have an embedding). */
+    public function addDocument(Document $document): void;
 
-    /** Search for nearest neighbors. */
-    public function search(array $embedding, int $limit = 5): array;
+    /** @param Document[] $documents */
+    public function addDocuments(array $documents): void;
 
-    /** Delete a vector by ID. */
-    public function delete(string $id): bool;
+    /** @return Document[] Ranked by similarity, highest first */
+    public function similaritySearch(array $embedding, int $limit = 10, float $threshold = 0.0): array;
+
+    /** @param string[] $ids */
+    public function deleteByIds(array $ids): void;
+
+    public function deleteBySource(string $sourceType, string $sourceName): void;
 }
 ```
 
@@ -68,17 +80,17 @@ interface VectorStoreInterface
 
 ### OllamaEmbeddingProvider
 
-Uses Ollama's local embedding models:
+Uses Ollama's local embedding models through `/api/embeddings`:
 
 ```php
 use CarmeloSantana\PHPAgents\Embedding\OllamaEmbeddingProvider;
 
 $embedder = new OllamaEmbeddingProvider(
-    model: 'nomic-embed-text',
+    modelName: 'nomic-embed-text',
     baseUrl: 'http://localhost:11434',
 );
 
-$vector = $embedder->embed('Hello, world!');
+$vector = $embedder->embedText('Hello, world!');
 // float[] — the embedding vector
 ```
 
@@ -90,20 +102,32 @@ Uses OpenAI's embedding API:
 use CarmeloSantana\PHPAgents\Embedding\OpenAIEmbeddingProvider;
 
 $embedder = new OpenAIEmbeddingProvider(
-    model: 'text-embedding-3-small',
+    modelName: 'text-embedding-3-small',
     apiKey: getenv('OPENAI_API_KEY'),
 );
 
-$vector = $embedder->embed('Hello, world!');
+$vector = $embedder->embedText('Hello, world!');
 ```
+
+Both send their requests with the [request limits](PROVIDERS.md#request-limits) (an idle timeout of 60 s) and take an optional `httpClient`.
 
 ### EmbeddingProviderInterface
 
 ```php
 interface EmbeddingProviderInterface
 {
-    /** Convert text to an embedding vector. */
-    public function embed(string $text): array;
+    /** @return float[] */
+    public function embedText(string $text): array;
+
+    /** Returns the document with its embedding set. */
+    public function embedDocument(Document $document): Document;
+
+    /** @param Document[] $documents @return Document[] */
+    public function embedDocuments(array $documents): array;
+
+    public function model(): string;
+
+    public function dimensions(): int;
 }
 ```
 
@@ -111,4 +135,4 @@ interface EmbeddingProviderInterface
 
 Vector stores and embedding providers are framework primitives. Your application decides how to expose them to agents — for example, by building a custom toolkit that wraps vector store operations as agent-facing tools.
 
-For persistent vector storage at scale, consider the `hkulekci/qdrant` package which provides a Qdrant vector database client.
+For persistent storage, implement `VectorStoreInterface` over a vector database. php-agents ships no database client; `hkulekci/qdrant`, for example, is a separate Qdrant client you would wrap yourself.

@@ -47,7 +47,7 @@ graph TB
             CW[ContextWindow]
             TC[TokenCounter]
             OBS[SplObserver]
-            CFG[OpenClawConfig]
+            CFG[ConfigInterface]
         end
 
         AA --> PI
@@ -139,6 +139,9 @@ Every major component has an interface contract. You can replace any layer:
 | Interface | Purpose | Default Implementations |
 |-----------|---------|------------------------|
 | `ProviderInterface` | LLM communication | OpenAI, Anthropic, Ollama |
+| `StructuredStreaming` | Streamed structured output (opt-in) | Every bundled HTTP provider |
+| `UsageReporting` | Per-request usage reports (opt-in) | Every bundled provider |
+| `UsageListener` | Receives usage reports | `CompositeUsageListener` |
 | `ToolInterface` | Tool definitions | `Tool` (closure-based) |
 | `ToolkitInterface` | Tool groups + guidelines | `McpToolkit` |
 | `ToolExecutionPolicyInterface` | Pre-execution gating | (none — implement your own) |
@@ -150,7 +153,7 @@ Every major component has an interface contract. You can replace any layer:
 | `VectorStoreInterface` | Similarity search | `InMemoryVectorStore` |
 | `EmbeddingProviderInterface` | Text → vector | Ollama, OpenAI |
 | `TokenCounterInterface` | Token counting | `HeuristicCounter`, `TiktokenCounter` |
-| `ConfigInterface` | Configuration source | `OpenClawConfig` |
+| `ConfigInterface` | Configuration source for `ProviderFactory` | (none — implement your own) |
 
 ### The Observer Pattern
 
@@ -303,6 +306,15 @@ classDiagram
     AbstractProvider <|-- AnthropicProvider
 ```
 
+`ProviderInterface` stays fixed; providers add capabilities through opt-in interfaces. A provider
+that implements `StructuredStreaming` streams what `structured()` sends through
+`structuredEvents()` ([Structured streaming](PROVIDERS.md#structured-streaming)). One that
+implements `UsageReporting` takes a `UsageListener` through `withUsageListener()` and reports each
+inference request ([Usage listener](PROVIDERS.md#usage-listener)). A 4xx or 5xx answer to a stream
+throws `HttpStatusException` (`ClientHttpStatusException` or `ServerHttpStatusException`), a
+`ProviderException`, before any of the body is read
+([Cancellation and idle ticks](PROVIDERS.md#cancellation-and-idle-ticks)).
+
 ## Tool System
 
 Tools are the actions an agent can take. They're defined with typed parameters and return structured results:
@@ -381,6 +393,12 @@ moved. `Mcp\Internal` is where the wire lives and is not public API: the POST an
 `\RuntimeException`. See [Tools & Toolkits](TOOLS-AND-TOOLKITS.md#mcp-servers) for the host's
 view.
 
+`Mcp\Server` is the other direction: it serves host-defined tools to MCP clients over stateless
+HTTP. A `ToolRegistry` holds `Tool`s with per-route profiles, `Server` dispatches JSON-RPC and
+validates arguments, and `HttpAdapter` authenticates each request through the host's
+`Authenticator`. It imports nothing from the rest of php-agents, so a host can vendor
+`src/Mcp/Server/` alone. See [Hosting the MCP server](mcp-server.md).
+
 `CarmeloSantana\PHPAgents\Schema` holds `JsonSchemaRepair`, which is needed because
 `json_decode($json, true)` cannot tell a JSON object from a JSON array: an empty `{}` comes
 back as `[]` and re-encodes as a list, which providers reject where a schema requires an
@@ -420,7 +438,7 @@ flowchart LR
     CW --> FIT
 ```
 
-When `budgetExitThreshold` is enabled, `AbstractAgent` treats it as a generic loop policy: once the latest provider-reported usage for an iteration crosses the configured threshold, it emits `agent.budget_warning` and allows a small wrap-up window before returning `AgentFinishReason::BudgetExhausted`. Product-specific reactions, such as Coqui's workflow-aware wrap-up prompt, remain outside php-agents and are implemented via observers plus `PendingInputProviderInterface`.
+When `budgetExitThreshold` is enabled, `AbstractAgent` treats it as a generic loop policy: once an iteration's usage (the higher of the context window's `usagePercent()` and the agent's own request and response estimate) crosses the configured threshold, it emits `agent.budget_warning` and allows a small wrap-up window before returning `AgentFinishReason::BudgetExhausted`. Product-specific reactions, such as Coqui's workflow-aware wrap-up prompt, remain outside php-agents and are implemented via observers plus `PendingInputProviderInterface`.
 
 ## Embedding & Vector Store Architecture
 
@@ -445,7 +463,7 @@ graph TB
 
 ## How Coqui Extends php-agents
 
-[Coqui](https://github.com/coquibot/coqui) is a full product built on php-agents. It demonstrates the framework's extensibility without duplicating any core logic:
+[Coqui](https://github.com/AgentCoqui/coqui) is a full product built on php-agents. It demonstrates the framework's extensibility without duplicating any core logic:
 
 ```mermaid
 graph TB

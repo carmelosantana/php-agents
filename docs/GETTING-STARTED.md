@@ -19,9 +19,6 @@ composer require carmelosantana/php-agents
 ```bash
 # Accurate token counting for OpenAI models
 composer require yethee/tiktoken-php
-
-# Vector similarity search
-composer require hkulekci/qdrant
 ```
 
 ## Provider Setup
@@ -33,39 +30,7 @@ composer require hkulekci/qdrant
    ```bash
    ollama pull llama3.2
    ```
-3. Create an agent:
-   ```php
-   <?php
-
-   declare(strict_types=1);
-
-   require __DIR__ . '/vendor/autoload.php';
-
-   use CarmeloSantana\PHPAgents\Agent\AbstractAgent;
-   use CarmeloSantana\PHPAgents\Message\UserMessage;
-   use CarmeloSantana\PHPAgents\Provider\OllamaProvider;
-   use CarmeloSantana\PHPAgents\Tool\Tool;
-   use CarmeloSantana\PHPAgents\Tool\ToolResult;
-   use CarmeloSantana\PHPAgents\Tool\Parameter\StringParameter;
-
-   $agent = new class(provider: new OllamaProvider(model: 'llama3.2')) extends AbstractAgent {
-       public function name(): string { return 'Greeter'; }
-       public function instructions(): string { return 'You greet people using the greet tool.'; }
-   };
-   $agent->addTool(new Tool(
-       name: 'greet',
-       description: 'Greet someone by name',
-       parameters: [
-           new StringParameter('name', 'The person to greet', required: true),
-       ],
-       callback: fn(array $args): ToolResult => ToolResult::success(
-           "Hello, {$args['name']}!",
-       ),
-   ));
-
-   $output = $agent->run(new UserMessage('Greet the user Alice'));
-   echo $output->content;
-   ```
+3. Run [Your First Agent](#your-first-agent) below, which uses `OllamaProvider`.
 
 ### OpenAI
 
@@ -74,6 +39,7 @@ use CarmeloSantana\PHPAgents\Provider\OpenAICompatibleProvider;
 
 $provider = new OpenAICompatibleProvider(
     model: 'gpt-4o',
+    baseUrl: 'https://api.openai.com/v1',
     apiKey: getenv('OPENAI_API_KEY'),
 );
 ```
@@ -89,19 +55,10 @@ $provider = new AnthropicProvider(
 );
 ```
 
-### OpenAI-Compatible Providers
+### Other Providers
 
-Any provider with an OpenAI-compatible API works (OpenRouter, Together, Groq, etc.):
-
-```php
-use CarmeloSantana\PHPAgents\Provider\OpenAICompatibleProvider;
-
-$provider = new OpenAICompatibleProvider(
-    model: 'meta-llama/llama-3.1-70b-instruct',
-    apiKey: getenv('OPENROUTER_API_KEY'),
-    baseUrl: 'https://openrouter.ai/api/v1',
-);
-```
+OpenRouter, Together, Groq, vLLM, Gemini, xAI, Mistral, llama.cpp's `llama-server` and the `claude`
+CLI are covered in [Providers](PROVIDERS.md).
 
 ## Your First Agent
 
@@ -258,34 +215,22 @@ Register in your agent:
 $agent->addToolkit(new WeatherToolkit());
 ```
 
-## Auto-Discovery for Toolkit Packages
-
-If you publish your toolkit as a Composer package, add auto-discovery metadata to your `composer.json`:
-
-```json
-{
-    "extra": {
-        "php-agents": {
-            "toolkits": ["Acme\\Weather\\WeatherToolkit"]
-        }
-    }
-}
-```
-
-Host applications (like Coqui) scan installed packages for this metadata and register toolkits automatically.
+To publish a toolkit as a Composer package that host applications discover, see
+[Publishing Toolkit Packages](TOOLS-AND-TOOLKITS.md#publishing-toolkit-packages).
 
 ## Observing Agent Behavior
 
-Attach an observer to see what the agent is doing:
+Attach an observer to see what the agent is doing. The agent calls `update()` with itself; read
+the event name from `lastEvent()` and its payload from `lastEventData()`:
 
 ```php
-use SplObserver;
-use SplSubject;
+use CarmeloSantana\PHPAgents\Message\UserMessage;
 
 $logger = new class implements SplObserver {
-    public function update(SplSubject $subject, ?string $event = null, mixed $data = null): void
+    public function update(SplSubject $subject): void
     {
-        match ($event) {
+        $data = $subject->lastEventData();
+        match ($subject->lastEvent()) {
             'agent.iteration' => printf("[Iteration %d]\n", $data),
             'agent.tool_call' => printf("  → Calling: %s\n", $data->name),
             'agent.tool_result' => printf("  ← Result: %s\n", substr($data->content, 0, 100)),
@@ -298,6 +243,9 @@ $logger = new class implements SplObserver {
 $agent->attach($logger);
 $output = $agent->run(new UserMessage('...'));
 ```
+
+`CallbackObserver` takes a closure and the event names instead; see
+[Streaming tool input and usage](AGENTS.md#streaming-tool-input-and-usage).
 
 ## Streaming Responses
 
@@ -317,38 +265,23 @@ foreach ($provider->stream($messages, $tools) as $response) {
 
 `streamEvents()` yields typed events instead, including tool-call arguments as they are written; see [Streaming Events](PROVIDERS.md#streaming-events). Inside an agent, observe `agent.text_delta` and the other events in [Agents](AGENTS.md#events-reference).
 
-## Configuration with OpenClaw
+## Providers from a Model String
 
-php-agents can load settings from an `openclaw.json` configuration file:
+`ProviderFactory` builds a provider from a `provider/model` string. A host that keeps base URLs and
+API keys in its own configuration implements `ConfigInterface` and passes it as the second argument;
+without one, each provider's default base URL and its `*_API_KEY` environment variable apply (see
+[ProviderFactory Environment Variables](PROVIDERS.md#providerfactory-environment-variables)).
 
-```json
-{
-    "agents": {
-        "defaults": {
-            "provider": "ollama",
-            "model": "llama3.2",
-            "maxTokens": 4096,
-            "temperature": 0.7
-        }
-    },
-    "providers": {
-        "ollama": {
-            "baseUrl": "http://localhost:11434"
-        },
-        "openai": {
-            "apiKey": "${OPENAI_API_KEY}"
-        },
-        "anthropic": {
-            "apiKey": "${ANTHROPIC_API_KEY}"
-        }
-    }
-}
+```php
+use CarmeloSantana\PHPAgents\Provider\ProviderFactory;
+
+$provider = ProviderFactory::fromModelString('ollama/llama3.2');
 ```
 
 ## Next Steps
 
-- [Architecture](architecture.md) — how all the pieces fit together
-- [Providers](providers.md) — provider feature matrix and configuration
-- [Tools & Toolkits](tools-and-toolkits.md) — parameter types, execution policies, publishing packages
-- [Agents](agents.md) — extending AbstractAgent, the run loop, observers, cancellation
-- [Memory](memory.md) — vector stores, embedding providers
+- [Architecture](ARCHITECTURE.md) — how all the pieces fit together
+- [Providers](PROVIDERS.md) — provider feature matrix and configuration
+- [Tools & Toolkits](TOOLS-AND-TOOLKITS.md) — parameter types, execution policies, publishing packages
+- [Agents](AGENTS.md) — extending AbstractAgent, the run loop, observers, cancellation
+- [Memory](MEMORY.md) — vector stores, embedding providers

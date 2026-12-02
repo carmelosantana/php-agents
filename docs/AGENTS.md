@@ -49,9 +49,14 @@ $agent = new ResearchAgent(
     cancellationToken: $token,              // Optional: cooperative cancellation
     pendingInputProvider: $inputProvider,   // Optional: external input injection
     contextWindow: new ContextWindow(...),  // Optional: token budget tracking
+    pruningStrategy: new MyPruning(),       // Optional: how the conversation is cut to the budget
     safetyMarginPercent: 20,                // Optional: pruning safety margin
     budgetExitThreshold: 0.85,              // Optional: graceful wrap-up threshold
     budgetExitWrapUpIterations: 2,          // Optional: extra iterations after warning
+    toolExecutor: new MyExecutor(),         // Optional: runs each approved tool call
+    tickCallback: new MyTicker(),           // Optional: periodic callback during the run
+    emptyResponseHandling: EmptyResponseHandling::Nudge, // Optional: policy for empty replies
+    maxEmptyResponseRetries: 2,             // Optional: retries before giving up on empty replies
     providerOptions: ['max_tokens' => 8192], // Optional: provider-specific request options
     runLimits: new RunLimits(maxToolCallsPerRun: 50), // Optional: tool-call caps per turn and per run
 );
@@ -65,9 +70,14 @@ $agent = new ResearchAgent(
 | `cancellationToken` | `?CancellationTokenInterface` | `null` | Cooperative cancellation |
 | `pendingInputProvider` | `?PendingInputProviderInterface` | `null` | Inject messages mid-loop |
 | `contextWindow` | `?ContextWindowInterface` | `null` | Token budget tracking + auto-pruning |
+| `pruningStrategy` | `?BudgetPruningStrategyInterface` | `null` | `prune($conversation, $budgetTokens)` cuts the conversation to the budget; `null` means `DefaultBudgetPruningStrategy` (the steps in [Context Window Integration](#context-window-integration)), and `SafetyOnlyPruningStrategy` trims tool results without dropping turns |
 | `safetyMarginPercent` | `int` | `20` | Headroom applied before pruning to absorb token-estimation drift |
 | `budgetExitThreshold` | `float` | `0.0` | Optional ratio `0.0`-`1.0`; emits `agent.budget_warning` once when the current iteration crosses the threshold |
 | `budgetExitWrapUpIterations` | `int` | `2` | Extra iterations allowed after a budget warning before the loop returns `BudgetExhausted` |
+| `toolExecutor` | `?ToolExecutorInterface` | `null` | Runs each approved tool call; `null` means `SynchronousToolExecutor`. An executor that implements `BatchToolExecutorInterface` gets a response's approved calls together (`agent.batch_start`, `agent.batch_end`) |
+| `tickCallback` | `?TickCallbackInterface` | `null` | `tick()` runs on every stream event, between tool calls and after each provider call, for status lines or key polling; `null` means `NullTickCallback` |
+| `emptyResponseHandling` | `EmptyResponseHandling` | `EmptyResponseHandling::Nudge` | What a reply with no text and no tool calls does: `Nudge` adds a corrective message and retries, `NudgeThenFallback` then returns the reasoning, `Fallback` returns the reasoning at once, `Ignore` retries until `maxIter` |
+| `maxEmptyResponseRetries` | `int` | `2` | Retries before an empty reply ends the run `EmptyResponse` (or falls back to reasoning) |
 | `providerOptions` | `array` | `[]` | Provider-specific request options passed to `streamEvents()` on every iteration |
 | `runLimits` | `?RunLimits` | `null` | Tool-call caps per turn and per run, which tools may execute, and cumulative wall-time, response-size, token and input-size limits; `null` means `new RunLimits()` (see [Run Limits](#run-limits)) |
 
@@ -231,47 +241,8 @@ $agent = new ResearchAgent(
 
 ## The Run Loop in Detail
 
-```mermaid
-flowchart TD
-    START([agent.run input]) --> SYS[Build system prompt<br/>instructions + guidelines + tool schemas]
-    SYS --> CONV[Create Conversation<br/>SystemMessage + history + UserMessage]
-    CONV --> NOTIFY_START[notify: agent.start]
-    NOTIFY_START --> LOOP
-
-    subgraph LOOP [Agent Loop]
-        CHECK_MAX{i < maxIterations?} -->|No| RETURN_MAX[Output: max iterations]
-        CHECK_MAX -->|Yes| CTX{contextWindow?}
-        CTX -->|Yes| PRUNE[fitWithinBudget]
-        CTX -->|No| CHECK_CANCEL
-        PRUNE --> CHECK_CANCEL
-
-        CHECK_CANCEL{cancelled?} -->|Yes| RETURN_CANCEL[Output: cancelled]
-        CHECK_CANCEL -->|No| INJECT[Inject pending inputs]
-        INJECT --> NOTIFY_ITER[notify: agent.iteration]
-        NOTIFY_ITER --> CHAT[provider.streamEvents]
-
-        CHAT -->|Error| RETURN_ERR[Output: error]
-        CHAT -->|OK| TRACK[Track usage + report to contextWindow]
-        TRACK --> BUDGET_WARN{budgetExitThreshold crossed?}
-        BUDGET_WARN -->|Yes| WARN[notify: agent.budget_warning]
-        BUDGET_WARN -->|No| ADD_ASST[Add AssistantMessage to conversation]
-        WARN --> ADD_ASST
-
-        ADD_ASST --> CHECK_DONE{DoneTool called?}
-        CHECK_DONE -->|Yes| RETURN_DONE[Output: done response]
-
-        CHECK_DONE -->|No| CHECK_TOOLS{Has tool calls?}
-        CHECK_TOOLS -->|No, has content| RETURN_TEXT[Output: text response]
-        CHECK_TOOLS -->|No, empty| RETRY[Add placeholder, continue]
-        RETRY --> CHECK_MAX
-
-        CHECK_TOOLS -->|Yes| EXEC_TOOLS[Execute each tool call]
-        EXEC_TOOLS --> ADD_RESULTS[Add ToolResultMessages]
-        ADD_RESULTS --> CHECK_MAX
-    end
-
-    LOOP --> NOTIFY_DONE[notify: agent.done]
-```
+The loop is drawn in [Architecture](ARCHITECTURE.md#the-agent-loop); [How a run ends](#how-a-run-ends)
+lists the events of every exit.
 
 ## Adding Tools and Toolkits
 
@@ -295,7 +266,7 @@ $agent->addToolkit(new MyCustomToolkit());
 
 Tools returned by `tools()` are merged with toolkit tools. Guidelines from all toolkits are concatenated and appended to the system prompt.
 
-Your application provides toolkits by implementing `ToolkitInterface`; the one implementation that ships with the library is `McpToolkit`, for a remote MCP server (`grep -rn 'implements ToolkitInterface' src/`). See [Tools & Toolkits](tools-and-toolkits.md) for details on creating and publishing toolkits.
+Your application provides toolkits by implementing `ToolkitInterface`; the one implementation that ships with the library is `McpToolkit`, for a remote MCP server (`grep -rn 'implements ToolkitInterface' src/`). See [Tools & Toolkits](TOOLS-AND-TOOLKITS.md) for details on creating and publishing toolkits.
 
 ## Observer Pattern
 
@@ -391,7 +362,7 @@ $agent->attach(new CallbackObserver(
 
 The argument JSON is provisional until `agent.tool_input_end`, and a call runs only when its
 response ends in `ToolUse`. A call that will not run gets `agent.tool_input_discarded`, so the UI can
-retract its card. Providers that deliver a call whole (Gemini, Ollama, llama.cpp) send one delta
+retract its card. Providers that deliver a call whole (Gemini, Ollama, CLI) send one delta
 holding the full JSON.
 
 A call keeps the id and name it opened with: `agent.tool_input_delta` and `agent.tool_input_end`
@@ -466,7 +437,7 @@ while a response streams; the agent does not report it as a provider error.
 
 Error text from providers and tools is untrusted: it can carry a credential or terminal control bytes. Before it reaches `Output`, an event, the conversation or the model, the agent passes it through `CarmeloSantana\PHPAgents\Security\UntrustedText::forDisplay()`, which replaces credential-shaped strings with `[redacted]` (Bearer and Basic credentials, `sk-`, `AIza`, `xai-`, GitHub and AWS key shapes, and the value after keys such as `api_key=`, `Authorization:`, `token`, `secret` or `password`, a quoted value whole, escapes included, or to the end of the text when it is never closed; the Bearer and Basic scheme words match in any case; a key shape is caught after `_` or punctuation but not after a letter or digit, so `reason_sk-…` is redacted and `task-…` is not), turns control and format characters (and the invisible Hangul fillers) into spaces, collapses and trims whitespace and cuts the text with `…`, so a limit of N characters gives at most N + 1. A credential split by a control or format character (`sk-AAAA<U+200B>BBBB…`, `Bearer<ESC>abc…`) is still redacted; when the split is inside the credential, the invisible characters in that text are removed instead of becoming spaces.
 
-- A provider failure: `Output::$content` is `Provider error: ` plus the exception message cut to 300 characters, and `agent.error` carries the same text without the prefix. For a 4xx, at most the first 64 KiB of the body are read, and only a string `error.message` or `message` from a JSON body is appended as `\n\nAPI response: …`, also cut to 300. A body without one, or one that is not JSON, is never echoed.
+- A provider failure: `Output::$content` is `Provider error: ` plus the exception message cut to 300 characters, and `agent.error` carries the same text without the prefix. For a 4xx, at most the first 64 KiB of the body are read, and only a string `error.message` or `message` from a JSON body is appended as `\n\nAPI response: …`, also cut to 300. A body without one, or one that is not JSON, is never echoed. For a 5xx the body is not read and the response is cancelled.
 - A tool failure: every error or timeout `ToolResult` (a thrown exception, a returned error, a policy denial, an unknown tool, a batch executor's error or timeout) is cut to 500 characters, and so is every string in its metadata, keys included (an object in the metadata is first turned into arrays through JSON), with its `errorCode` cut to 64 characters, in `Output::$toolResults`, the conversation, `agent.tool_result` and `agent.tool_error`. Successful tool content and metadata are the tool's own data and are not rewritten.
 - Finish telemetry: the provider's raw finish reason and model id in `agent.step_finish` (`StepFinish::$rawReason`, `$model`) and the model in `agent.finish` (`RunFinish::$model`) are cut to 128 characters (129 with the `…`). The normalised `reason` is not rewritten, and neither are `Output::$model`, `Response::$model` nor the `Finish` a direct `streamEvents()` caller reads: pass those through `UntrustedText::forDisplay()` yourself before logging them.
 
@@ -582,11 +553,12 @@ $output = $agent->run(new UserMessage('...'));
 
 $output->content;      // string — the final text response
 $output->toolResults;  // ToolResult[] — tool results accumulated across the run
-$output->usage;        // Usage — total token usage across all iterations
+$output->usage;        // Usage|null — total token usage across all iterations
 $output->model;        // string — model name reported by the provider
 $output->iterations;   // int — iterations consumed by the loop
 $output->conversation; // Conversation|null — full in-memory conversation
 $output->finishReason; // AgentFinishReason — why the agent stopped
+$output->reasoning;    // string — reasoning text kept for the answer, or ''
 $output->providerFinishReason; // ProviderFinishReason|null — the provider's stop reason for the last response
 ```
 
