@@ -121,6 +121,32 @@ Runnable examples are in [`examples/`](examples/) (repo only, not in the Compose
     </tr>
     <tr>
         <td width="42%" valign="top">
+            <a href="https://github.com/carmelosantana/alpaca-bot">
+                <img src="screenshots/alpaca-bot-screenshot-01.png" alt="Alpaca Bot chat in wp-admin" />
+            </a>
+        </td>
+        <td width="58%" valign="top">
+            <strong><a href="https://github.com/carmelosantana/alpaca-bot">Alpaca Bot</a></strong>
+            <br />
+            A privately hosted AI chat in wp-admin. Streams replies and runs WordPress tools, such as drafting a post, through php-agents.
+            <br />
+        </td>
+    </tr>
+    <tr>
+        <td width="42%" valign="top">
+            <a href="https://github.com/carmelosantana/kanboard-ai-connector">
+                <img src="screenshots/kanboard-screenshot-01.png" alt="Kanboard Subtask Generator suggesting subtasks" />
+            </a>
+        </td>
+        <td width="58%" valign="top">
+            <strong><a href="https://github.com/carmelosantana/kanboard-ai-connector">Kanboard AI Connector</a></strong>
+            <br />
+            One php-agents backend for Kanboard, with named provider profiles that plugins such as Subtask Generator share.
+            <br />
+        </td>
+    </tr>
+    <tr>
+        <td width="42%" valign="top">
             <a href="https://github.com/carmelosantana/php-llm-benchy">
                 <img src="screenshots/llm-benchy-screenshot-01.png" alt="LLM Benchy dashboard screenshot" />
             </a>
