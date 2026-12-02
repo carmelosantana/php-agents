@@ -121,7 +121,7 @@ use CarmeloSantana\PHPAgents\Provider\OpenAICompatibleProvider;
 $provider = new OpenAICompatibleProvider(
     model: 'gpt-4o',
     apiKey: getenv('OPENAI_API_KEY'),
-    baseUrl: 'https://api.openai.com/v1',  // default
+    baseUrl: 'https://api.openai.com/v1',
 );
 ```
 
@@ -130,17 +130,13 @@ $provider = new OpenAICompatibleProvider(
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `model` | `string` | — | Model identifier (required) |
+| `baseUrl` | `string` | `'http://localhost:11434/v1'` | API base URL; the default is a local Ollama, so pass the service's URL (`https://api.openai.com/v1` for OpenAI) |
 | `apiKey` | `string` | `''` | API key for authentication |
-| `baseUrl` | `string` | `'https://api.openai.com/v1'` | API base URL |
 | `httpClient` | `?HttpClientInterface` | `null` | Custom Symfony HTTP client |
+| `logger` | `?LoggerInterface` | `null` | PSR-3 logger |
+| `discoveredProviderName` | `string` | `'openai'` | The `provider` of the models `models()` returns |
 
-### Environment Variables
-
-The provider reads these if not passed directly:
-
-| Variable | Used By |
-|----------|---------|
-| `OPENAI_API_KEY` | `OpenAICompatibleProvider` |
+The constructor reads no environment variable; pass `apiKey`. See [ProviderFactory Environment Variables](#providerfactory-environment-variables) for the variables the factory reads.
 
 ### Streaming with Tool Calls
 
@@ -244,7 +240,7 @@ use CarmeloSantana\PHPAgents\Provider\OllamaProvider;
 
 $provider = new OllamaProvider(
     model: 'llama3.2',
-    baseUrl: 'http://localhost:11434',  // default
+    baseUrl: 'http://localhost:11434/v1',  // default
 );
 ```
 
@@ -252,9 +248,12 @@ $provider = new OllamaProvider(
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `model` | `string` | — | Model name (as pulled with `ollama pull`) |
-| `baseUrl` | `string` | `'http://localhost:11434'` | Ollama server URL |
+| `model` | `string` | `'llama3.2'` | Model name (as pulled with `ollama pull`) |
+| `baseUrl` | `string` | `'http://localhost:11434/v1'` | Ollama's OpenAI-compatible URL, including `/v1`; model listing and health checks strip the `/v1` |
 | `httpClient` | `?HttpClientInterface` | `null` | Custom HTTP client |
+| `numCtx` | `int` | `65536` | Context size sent as `options.num_ctx` |
+| `logger` | `?LoggerInterface` | `null` | PSR-3 logger |
+| `reasoningEffort` | `?ReasoningEffort` | `null` | Sent as `reasoning_effort` unless the caller options set it |
 
 ### Model Discovery
 
@@ -273,11 +272,7 @@ if ($provider->isAvailable()) {
 // Hits GET /api/tags — returns true if 2xx
 ```
 
-### Environment Variables
-
-| Variable | Used By |
-|----------|---------|
-| `OLLAMA_HOST` | `OllamaProvider` (falls back to `http://localhost:11434`) |
+`ProviderFactory` reads `OLLAMA_HOST`; see [ProviderFactory Environment Variables](#providerfactory-environment-variables).
 
 ## AnthropicProvider
 
@@ -297,9 +292,10 @@ $provider = new AnthropicProvider(
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `model` | `string` | `'claude-sonnet-5-5'` | Model identifier |
-| `apiKey` | `string` | `''` | Anthropic API key |
 | `baseUrl` | `string` | `'https://api.anthropic.com/v1'` | API base URL |
+| `apiKey` | `string` | `''` | Anthropic API key |
 | `httpClient` | `?HttpClientInterface` | `null` | Custom HTTP client |
+| `logger` | `?LoggerInterface` | `null` | PSR-3 logger |
 
 ### Image Support
 
@@ -407,6 +403,8 @@ $models = $provider->models();
 // read from max_input_tokens, max_tokens and capabilities, following has_more for up to 10 pages
 ```
 
+A page over 2 MiB, or a listing past 5,000 models, falls back to the static list.
+
 Static fallback models:
 
 | Model | Context Window | Max Output |
@@ -426,11 +424,7 @@ if ($provider->isAvailable()) {
 // Makes actual HTTP request to /models endpoint
 ```
 
-### Environment Variables
-
-| Variable | Used By |
-|----------|---------|
-| `ANTHROPIC_API_KEY` | `AnthropicProvider` |
+`ProviderFactory` reads `ANTHROPIC_API_KEY`; see [ProviderFactory Environment Variables](#providerfactory-environment-variables).
 
 ## GeminiProvider
 
@@ -478,11 +472,7 @@ $message = new UserMessage([
 ]);
 ```
 
-### Environment Variables
-
-| Variable | Used By |
-|----------|---------|
-| `GEMINI_API_KEY` | `GeminiProvider` |
+`ProviderFactory` reads `GEMINI_API_KEY`; see [ProviderFactory Environment Variables](#providerfactory-environment-variables).
 
 ## OpenAIResponsesProvider
 
@@ -511,9 +501,11 @@ $provider = new OpenAIResponsesProvider(
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `model` | `string` | — | Model identifier (required) |
-| `apiKey` | `string` | `''` | OpenAI API key |
 | `baseUrl` | `string` | `'https://api.openai.com/v1'` | API base URL |
+| `apiKey` | `string` | `''` | OpenAI API key |
 | `httpClient` | `?HttpClientInterface` | `null` | Custom HTTP client |
+| `logger` | `?LoggerInterface` | `null` | PSR-3 logger |
+| `discoveredProviderName` | `string` | `'openai'` | The `provider` of the models `models()` returns |
 
 ### Auto-Routing
 
@@ -521,21 +513,13 @@ $provider = new OpenAIResponsesProvider(
 
 ```json
 {
-    "models": {
-        "providers": {
-            "openai": {
-                "api": "openai-responses"
-            }
-        }
+    "providers": {
+        "openai": { "api": "openai-responses" }
     }
 }
 ```
 
-### Environment Variables
-
-| Variable | Used By |
-|----------|---------|
-| `OPENAI_API_KEY` | `OpenAIResponsesProvider` |
+`ProviderFactory` reads `OPENAI_API_KEY`; see [ProviderFactory Environment Variables](#providerfactory-environment-variables).
 
 ## XAIProvider
 
@@ -561,11 +545,7 @@ xAI uses different content type names than OpenAI for vision messages. The provi
 
 Both URL and base64 data URI images are supported.
 
-### Environment Variables
-
-| Variable | Used By |
-|----------|---------|
-| `XAI_API_KEY` | `XAIProvider` |
+`ProviderFactory` reads `XAI_API_KEY`; see [ProviderFactory Environment Variables](#providerfactory-environment-variables).
 
 ## MistralProvider
 
@@ -597,11 +577,7 @@ Mistral requires `tool_call_id` to be exactly 9 alphanumeric characters (`[a-zA-
 
 The normalization is deterministic (SHA-256 hash-based), so the same conversation replayed produces identical IDs. IDs already in Mistral's format pass through unchanged. The mapping is applied consistently to both assistant message `tool_calls[].id` and tool result `tool_call_id` fields to maintain correct pairing.
 
-### Environment Variables
-
-| Variable | Used By |
-|----------|---------|
-| `MISTRAL_API_KEY` | `MistralProvider` |
+`ProviderFactory` reads `MISTRAL_API_KEY`; see [ProviderFactory Environment Variables](#providerfactory-environment-variables).
 
 ## CliProvider (CLI Vendors)
 
@@ -667,7 +643,28 @@ authenticated yourself.
 The Claude SDK JSON output reports `usage.input_tokens`, `output_tokens`,
 `cache_read_input_tokens`, `cache_creation_input_tokens`, and `total_cost_usd`. The adapter folds the
 input + cache tokens into `Usage.promptTokens` so host-side budget tracking works the same as for
-HTTP providers. It does not report the cache figures separately.
+HTTP providers. It does not report the cache figures separately. `CliProvider` implements
+`UsageReporting`, so a [usage listener](#usage-listener) receives one report per CLI run.
+
+## ProviderFactory Environment Variables
+
+Providers read no environment variable: a directly constructed provider uses the `apiKey` and
+`baseUrl` you pass. `ProviderFactory` reads these when it builds a provider from a model string;
+a set, non-empty variable wins over the config's `apiKey`:
+
+| Variable | Provider name | Builds |
+|----------|---------------|--------|
+| `OPENAI_API_KEY` | `openai` | `OpenAICompatibleProvider`, or `OpenAIResponsesProvider` for Codex models or `api: openai-responses` |
+| `ANTHROPIC_API_KEY` | `anthropic` | `AnthropicProvider` |
+| `OPENROUTER_API_KEY` | `openrouter` | `OpenAICompatibleProvider` |
+| `XAI_API_KEY` | `xai` | `XAIProvider` |
+| `GEMINI_API_KEY` | `gemini` (`google`) | `GeminiProvider` |
+| `MISTRAL_API_KEY` | `mistral` | `MistralProvider` |
+| `MINIMAX_API_KEY` | `minimax` | `OpenAICompatibleProvider` |
+| `OLLAMA_HOST` | `ollama` | `OllamaProvider`, with the base URL `$OLLAMA_HOST/v1` in place of the config's `baseUrl` |
+
+Any other provider name builds an `OpenAICompatibleProvider` that reads `<NAME>_API_KEY` (the name
+upper-cased). `llama-cpp` and `claude-cli` read no variable.
 
 ## Streaming Events
 
@@ -712,7 +709,11 @@ foreach ($provider->streamEvents($messages, $tools) as $event) {
   that do not decode to a JSON object get no `ToolInputEnd`; the call is dropped, and when the response
   would otherwise have finished with `ToolUse` the `Finish` reason is `Error`. Another reason, such
   as `MaxTokens`, is kept. `chat()` applies the same rule to its `toolCalls` and finish reason.
-- A stream that throws (`ProviderException`, symfony HTTP exceptions) has no `Finish`.
+- A stream that throws has no `Finish`. A 4xx or 5xx throws `HttpStatusException`, a
+  `ProviderException`; a transport failure throws symfony's `TransportExceptionInterface`. An
+  `{"error": {...}}` frame in an OpenAI-compatible stream (`OpenAICompatibleProvider`, its
+  subclasses, and `structuredEvents()` on each) throws `ProviderException` with the message
+  `<type or code>: <message>`, as an Anthropic `error` event does, even after a finish chunk.
 - Per-call metadata, such as Gemini's `thoughtSignature`, is on `ToolInputEnd->metadata`.
 
 ### The `stream()` shape
@@ -741,13 +742,13 @@ when the next chunk arrives:
 | Any provider on an injected HTTP client that ignores the timeout argument of symfony's `stream()` | — | Per chunk only |
 
 When a consumer stops iterating (a cancel or a run limit), the provider cancels the HTTP response.
-So does a stream that fails after a successful status (an SSE line over the cap, a provider error
-event, a timeout). A 4xx or 5xx throws `Exception\HttpStatusException` before any of the body is
+So does a stream that fails after a successful status (an SSE line over the cap, an Anthropic
+`error` event or an OpenAI-compatible `{"error": {...}}` frame, a timeout). A 4xx or 5xx throws `Exception\HttpStatusException` before any of the body is
 read: its message names the status only (`Provider returned HTTP 429`), it implements symfony's
 `ClientExceptionInterface` (4xx) or `ServerExceptionInterface` (5xx), and its response stays open so
 the caller can read a bounded part of the error body. A caller that does not want the body calls
-`$e->getResponse()->cancel()`; the agent reads at most 64 KiB for its `API response:` line, then
-cancels.
+`$e->getResponse()->cancel()`. For a 4xx the agent reads at most 64 KiB for its `API response:`
+line, then cancels. A 5xx response is cancelled without reading its body.
 With ticks on, the parser keeps the idle deadline itself: once `idleTimeout` seconds pass with no
 data it throws symfony's idle-timeout `TimeoutException`, up to one `tickInterval` late, and an
 `idleTimeout` of `0.0` sets no idle deadline. A tick never extends `idleTimeout` or `maxDuration`.
@@ -964,7 +965,7 @@ A response over the byte cap is aborted with a `ProviderException` whose message
 
 ### No Redirects
 
-Providers follow no redirect. A base URL that answers 3xx to `chat()`, `stream()` or `structured()`, including a same-host `http://` to `https://` redirect, fails with `ProviderException` and the message `Provider request refused: redirect not followed (...)`, instead of re-sending the API key header and the conversation to the host the `Location` names. A streamed request refuses a 3xx before reading any data, and turns a 4xx or 5xx into a status-only `HttpStatusException` whose open response still lets the agent read the API error message. Embedding providers do not follow a 3xx either: `embedText()` and `OllamaEmbeddingProvider::embedDocuments()` report it as `ProviderException::embeddingFailed()`, and `OpenAIEmbeddingProvider::embedDocuments()` lets symfony/http-client's `RedirectionExceptionInterface` through. `isAvailable()` and `models()` treat a 3xx like any failed request: `isAvailable()` returns `false`, and `models()` returns its fallback (an empty list, or Anthropic's built-in list). Point the base URL at the final address.
+Providers follow no redirect. A base URL that answers 3xx to `chat()`, `stream()` or `structured()`, including a same-host `http://` to `https://` redirect, fails with `ProviderException` and the message `Provider request refused: redirect not followed (...)`, instead of re-sending the API key header and the conversation to the host the `Location` names. A streamed request refuses a 3xx before reading any data, and turns a 4xx or 5xx into a status-only `HttpStatusException`. Its response stays open, so the agent can read a 4xx's API error message. A 5xx response is cancelled without reading its body. Embedding providers do not follow a 3xx either: `embedText()` and `OllamaEmbeddingProvider::embedDocuments()` report it as `ProviderException::embeddingFailed()`, and `OpenAIEmbeddingProvider::embedDocuments()` lets symfony/http-client's `RedirectionExceptionInterface` through. `isAvailable()` and `models()` treat a 3xx like any failed request: `isAvailable()` returns `false`, and `models()` returns its fallback (an empty list, or Anthropic's built-in list). Point the base URL at the final address.
 
 ### Gemini Image URLs
 
@@ -1034,6 +1035,7 @@ Static helpers for JSON Schema normalization. Each method operates on a single s
 | Method | Purpose |
 |--------|---------|
 | `stripKeywords(array $schema, array $keywords)` | Remove unsupported keywords from a schema node |
+| `stripKeywordsWithPrefix(array $schema, string $prefix)` | Remove every keyword that starts with a prefix, such as `x-` |
 | `flattenCombinator(array $schema, string $combinator)` | Replace `anyOf`/`oneOf`/`allOf` with the first non-null variant |
 | `demoteConstraints(array $schema, array $templates)` | Move constraint metadata (minLength, enum, etc.) into the description field |
 
