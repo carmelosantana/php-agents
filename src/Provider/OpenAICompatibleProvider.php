@@ -219,10 +219,12 @@ class OpenAICompatibleProvider extends AbstractProvider implements StructuredStr
         //                                              a new id opens a call (ToolInputStart), and
         //                                              each argument fragment yields ToolInputDelta
         // choices[0].finish_reason ends the message. On a tool-use finish every open call yields
-        // ToolInputEnd in the order the calls opened. Reading through the end of the stream
-        // lets Finish carry both usage (which can arrive separately) and whether [DONE] was read.
+        // ToolInputEnd in the order the calls opened. Finish waits for usage: it is yielded,
+        // complete, on the first chunk from the finish chunk onward that carries `usage`, else at
+        // the end of the stream, complete when [DONE] was read.
         // A stream that ends without a finish_reason yields Finish(Error). An `error` frame read
-        // before the Finish throws ProviderException::streamError(), as Anthropic's error event does.
+        // before the Finish throws ProviderException::streamError(), as Anthropic's error event
+        // does, after taking any usage it carries.
         /** @var array<int, array{id: string, name: string, arguments: string}> $calls position → call */
         $calls = [];
         /** @var array<int, int> $openCallAt provider index → position of the call open there */
@@ -245,6 +247,8 @@ class OpenAICompatibleProvider extends AbstractProvider implements StructuredStr
 
             // An in-band error frame ({"error": {...}}) ends the stream with an exception, finished or not.
             if (is_array($json['error'] ?? null)) {
+                // Usage on the error frame still reaches the usage report.
+                $usage = $this->streamChunkUsage($json) ?? $usage;
                 $error = $json['error'];
                 $type = $error['type'] ?? $error['code'] ?? 'error';
 
@@ -256,7 +260,8 @@ class OpenAICompatibleProvider extends AbstractProvider implements StructuredStr
 
             $model = is_string($json['model'] ?? null) && $json['model'] !== '' ? $json['model'] : $model;
             $responseId = is_string($json['id'] ?? null) && $json['id'] !== '' ? $json['id'] : $responseId;
-            $usage = $this->streamChunkUsage($json) ?? $usage;
+            $chunkUsage = $this->streamChunkUsage($json);
+            $usage = $chunkUsage ?? $usage;
 
             if ($finish === null) {
                 $choice = $json['choices'][0] ?? [];
@@ -330,6 +335,13 @@ class OpenAICompatibleProvider extends AbstractProvider implements StructuredStr
                         }
                     }
                 }
+            }
+
+            // Usage from the finish chunk onward is the last frame before [DONE]: the message is complete.
+            if ($finish !== null && $chunkUsage !== null) {
+                yield new Finish($finish['reason'], $finish['raw'], $usage, $model, complete: true);
+
+                return;
             }
         }
 

@@ -36,7 +36,7 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * a chunk it throws symfony's idle-timeout TimeoutException. The
  * response's `max_duration` stays with symfony.
  *
- * sawDone() reports whether events() read a complete data: [DONE] line.
+ * sawDone() reports whether events() read a complete data: [DONE] line (the space is optional).
  * endedCleanly() reports whether iteration ended with an empty line buffer.
  * heldPayloads() scans and clears the unread payloads in the current chunk
  * without advancing the HTTP stream or yielding events.
@@ -178,8 +178,9 @@ final class SseStreamParser
             $prefix = '';
             $offset = $newline + 1;
 
-            if (str_starts_with($line, 'data: ')) {
-                $json = json_decode(substr($line, 6), true);
+            $data = self::dataField($line);
+            if ($data !== null) {
+                $json = json_decode($data, true);
                 if (is_array($json)) {
                     $payloads[] = $json;
                 }
@@ -227,8 +228,8 @@ final class SseStreamParser
             $line = substr($this->lineBuffer . substr($content, $offset, $newline - $offset), 0, $bytes);
             $json = null;
 
-            if (str_starts_with($line, 'data: ')) {
-                $payload = substr($line, 6);
+            $payload = self::dataField($line);
+            if ($payload !== null) {
                 if ($payload === '[DONE]') {
                     $this->sawDone = true;
                     $this->lineBuffer = '';
@@ -258,6 +259,21 @@ final class SseStreamParser
         $crlf = ($newline > $offset ? $content[$newline - 1] : substr($prefix, -1)) === "\r";
 
         return strlen($prefix) + $newline - $offset - ($crlf ? 1 : 0);
+    }
+
+    /**
+     * The value of a `data:` line with its one optional leading space removed, as SSE parsing
+     * does, or null for any other line.
+     */
+    private static function dataField(string $line): ?string
+    {
+        if (!str_starts_with($line, 'data:')) {
+            return null;
+        }
+
+        $value = substr($line, 5);
+
+        return str_starts_with($value, ' ') ? substr($value, 1) : $value;
     }
 
     /**

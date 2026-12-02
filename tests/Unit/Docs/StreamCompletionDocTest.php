@@ -25,7 +25,7 @@ test('the Streaming Events section defines completion and lists each end marker'
     $providers = (string) file_get_contents($docs . '/PROVIDERS.md');
     $adr = (string) file_get_contents($docs . '/adr/0008-stream-completion.md');
     $endMarkers = <<<'MARKDOWN'
-        | OpenAI-compatible and its subclasses | `data: [DONE]` |
+        | OpenAI-compatible and its subclasses | `data: [DONE]`, or a usage chunk at or after the `finish_reason` chunk |
         | Anthropic | `message_stop` |
         | OpenAI Responses | `response.completed`, `response.incomplete` or `response.failed` |
         | Gemini | A chunk carrying `finishReason` or `promptFeedback.blockReason`, followed by the end of the stream with no partial line held |
@@ -36,6 +36,7 @@ test('the Streaming Events section defines completion and lists each end marker'
     // Mutations: remove a completion value or end-marker row, or omit blocked prompts from the ADR.
     expect(preg_match('/^## Streaming Events\n(.*?)(?=^## |\z)/ms', $providers, $section))->toBe(1);
     expect($section[1])->toContain($completionMeaning, $endMarkers);
+    expect($adr)->toContain('| OpenAI-compatible and its subclasses | `data: [DONE]`, or a usage chunk at or after the `finish_reason` chunk |');
     expect($adr)->toContain('| Gemini | A chunk carrying `finishReason` or `promptFeedback.blockReason`, followed by the end of the stream with no partial line held |');
 });
 
@@ -79,3 +80,14 @@ test('the 0.23.0 upgrade notes cover :dataset', function (string $rowStart, arra
         'EOF yields `Finish` with `complete: false`. The idle timeout throws `TimeoutException`.',
     ]],
 ]);
+
+test('the 0.24.1 upgrade notes cover the usage-frame finish, data: spacing and error-frame usage', function () {
+    $upgrading = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/UPGRADING.md');
+
+    // Mutations: remove the 0.24.1 section or any of its three rows.
+    expect(preg_match('/^## Upgrading to 0\.24\.1\n(.*?)(?=^## Upgrading to |\z)/ms', $upgrading, $section))->toBe(1);
+    expect($section[1])
+        ->toContain('yield `Finish` with `complete: true` at the usage chunk after the finish reason')
+        ->toContain('`data:` lines with or without the space after the colon')
+        ->toContain('usage carried on an in-band error frame');
+});

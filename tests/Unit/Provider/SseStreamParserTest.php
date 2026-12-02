@@ -594,3 +594,26 @@ test('one huge chunk of skipped lines still yields ticks while it is scanned', f
     expect(array_values(array_filter($items, fn($i) => $i !== 'tick')))->toBe([['n' => 1]])
         ->and(count($beforePayload))->toBeGreaterThanOrEqual(3);
 });
+
+// SSE strips one optional space after "data:", so both spellings carry the same payload.
+test('reads data lines with or without the space after the colon', function () {
+    $parser = makeParser(["data:{\"a\":1}\n\ndata: {\"b\":2}\n\ndata:[DONE]\n\n"]);
+
+    $payloads = array_values(array_filter(iterator_to_array($parser->events(), false), static fn ($e) => is_array($e)));
+
+    // Fails if the parser only matches the literal "data: " prefix.
+    expect($payloads)->toBe([['a' => 1], ['b' => 2]])
+        ->and($parser->sawDone())->toBeTrue();
+});
+
+test('held payloads read data lines without the space too', function () {
+    $parser = makeParser(["data: {\"a\":1}\n\ndata:{\"usage\":{\"total_tokens\":9}}\n\n"]);
+    foreach ($parser->events() as $event) {
+        if (is_array($event)) {
+            break;
+        }
+    }
+
+    // Fails if heldPayloads() only matches "data: ".
+    expect($parser->heldPayloads())->toBe([['usage' => ['total_tokens' => 9]]]);
+});
