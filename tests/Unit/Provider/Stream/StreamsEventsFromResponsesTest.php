@@ -60,6 +60,29 @@ it('converts text chunks and a terminal ToolUse chunk into events', function () 
         ->and($events[5]->usage)->toEqual(new Usage(3, 2, 5));
 });
 
+// Mutation: leave the adapter's Finish completion at its null default.
+it('marks a whole chat response complete', function () {
+    $provider = new class {
+        use StreamsEventsFromResponses;
+
+        public function chat(array $messages, array $tools = [], array $options = []): Response
+        {
+            return new Response('hi', ProviderFinishReason::Stop);
+        }
+
+        public function stream(array $messages, array $tools = [], array $options = []): iterable
+        {
+            yield $this->chat($messages, $tools, $options);
+        }
+    };
+
+    $events = iterator_to_array($provider->streamEvents([]), false);
+
+    expect($events)->toHaveCount(2)
+        ->and($events[1])->toBeInstanceOf(Finish::class)
+        ->and($events[1]->complete)->toBeTrue();
+});
+
 it('keeps an earlier failure reason over a later ToolUse', function () {
     $events = eventsFromChunks([
         new Response('a', ProviderFinishReason::Error),
@@ -122,7 +145,7 @@ it('max-merges usage per field and keeps the last non-empty model and content bl
 });
 
 it('emits only Finish for an empty stream', function () {
-    expect(eventsFromChunks([]))->toEqual([new Finish(ProviderFinishReason::Stop)]);
+    expect(eventsFromChunks([]))->toEqual([new Finish(ProviderFinishReason::Stop, complete: true)]);
 });
 
 it('refuses to run on an AbstractProvider subclass, whose final stream() calls streamEvents()', function () {

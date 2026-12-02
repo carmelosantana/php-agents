@@ -79,6 +79,7 @@ final class StructuredStream
                         $event->usage,
                         $event->model,
                         $event->contentBlocks,
+                        $event->complete,
                     )
                     : $event;
 

@@ -14,6 +14,9 @@ final readonly class Finish implements StreamEvent
 {
     /**
      * @param list<array<string, mixed>> $contentBlocks Provider-native assistant content blocks, in order
+     * @param ?bool $complete true: the provider's end marker was read.
+     *                       false: the stream ended before it, through EOF, a throw, or the consumer abandoning the generator.
+     *                       null: the source can't tell.
      */
     public function __construct(
         public ProviderFinishReason $reason,
@@ -21,5 +24,6 @@ final readonly class Finish implements StreamEvent
         public ?Usage $usage = null,
         public string $model = '',
         public array $contentBlocks = [],
+        public ?bool $complete = null,
     ) {}
 }

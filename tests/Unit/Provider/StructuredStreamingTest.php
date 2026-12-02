@@ -10,6 +10,7 @@ use CarmeloSantana\PHPAgents\Provider\AbstractProvider;
 use CarmeloSantana\PHPAgents\Provider\AnthropicProvider;
 use CarmeloSantana\PHPAgents\Provider\CliProvider;
 use CarmeloSantana\PHPAgents\Provider\GeminiProvider;
+use CarmeloSantana\PHPAgents\Provider\Internal\StructuredStream;
 use CarmeloSantana\PHPAgents\Provider\LlamaServerProvider;
 use CarmeloSantana\PHPAgents\Provider\MistralProvider;
 use CarmeloSantana\PHPAgents\Provider\OllamaProvider;
@@ -20,6 +21,8 @@ use CarmeloSantana\PHPAgents\Provider\Stream\Finish;
 use CarmeloSantana\PHPAgents\Provider\Stream\ReasoningDelta;
 use CarmeloSantana\PHPAgents\Provider\Stream\StructuredDelta;
 use CarmeloSantana\PHPAgents\Provider\Stream\Tick;
+use CarmeloSantana\PHPAgents\Provider\Stream\ToolInputEnd;
+use CarmeloSantana\PHPAgents\Provider\Stream\ToolInputStart;
 use CarmeloSantana\PHPAgents\Provider\StructuredOutput;
 use CarmeloSantana\PHPAgents\Provider\UsageReport;
 use CarmeloSantana\PHPAgents\Provider\XAIProvider;
@@ -206,6 +209,20 @@ test('structuredEvents yields reasoning, the document as StructuredDelta, then o
         ->and(json_decode($document, true))->toBe(['answer' => 'hi'])
         ->and($client->requests)->toHaveCount(1);
 })->with('structured streaming providers')->with('schema shapes');
+
+// Mutation: rebuild Finish without passing through complete.
+test('the forced-tool stream preserves completion when it changes ToolUse to Stop', function () {
+    $events = ssDrain(StructuredStream::fromFunction([
+        new ToolInputStart(0, 'c1', 'structured_output'),
+        new ToolInputEnd(0, 'c1', 'structured_output', []),
+        new Finish(ProviderFinishReason::ToolUse, complete: false),
+    ], 'structured_output'));
+
+    expect($events)->toHaveCount(1)
+        ->and($events[0])->toBeInstanceOf(Finish::class)
+        ->and($events[0]->reason)->toBe(ProviderFinishReason::Stop)
+        ->and($events[0]->complete)->toBeFalse();
+});
 
 test('structuredEvents sends the request structured() sends, streamed, and yields the document it returns', function (string $class, string $format, string $schema) {
     $client = new SsClient($format, ssToolName($schema));
