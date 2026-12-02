@@ -134,7 +134,7 @@ class OpenAICompatibleProvider extends AbstractProvider implements StructuredStr
             if (!$finished) {
                 foreach ($parser?->heldPayloads() ?? [] as $payload) {
                     try {
-                        $usage = $this->streamChunkUsage($payload) ?? $usage;
+                        $usage = $this->mergeStreamUsage($usage, $payload);
                     } catch (\Throwable) {
                         // Skip malformed usage and preserve any original stream exception.
                     }
@@ -248,7 +248,7 @@ class OpenAICompatibleProvider extends AbstractProvider implements StructuredStr
             // An in-band error frame ({"error": {...}}) ends the stream with an exception, finished or not.
             if (is_array($json['error'] ?? null)) {
                 // Usage on the error frame still reaches the usage report.
-                $usage = $this->streamChunkUsage($json) ?? $usage;
+                $usage = $this->mergeStreamUsage($usage, $json);
                 $error = $json['error'];
                 $type = $error['type'] ?? $error['code'] ?? 'error';
 
@@ -260,8 +260,7 @@ class OpenAICompatibleProvider extends AbstractProvider implements StructuredStr
 
             $model = is_string($json['model'] ?? null) && $json['model'] !== '' ? $json['model'] : $model;
             $responseId = is_string($json['id'] ?? null) && $json['id'] !== '' ? $json['id'] : $responseId;
-            $chunkUsage = $this->streamChunkUsage($json);
-            $usage = $chunkUsage ?? $usage;
+            $usage = $this->mergeStreamUsage($usage, $json);
 
             if ($finish === null) {
                 $choice = $json['choices'][0] ?? [];
@@ -338,7 +337,7 @@ class OpenAICompatibleProvider extends AbstractProvider implements StructuredStr
             }
 
             // Usage from the finish chunk onward is the last frame before [DONE]: the message is complete.
-            if ($finish !== null && $chunkUsage !== null) {
+            if ($finish !== null && $this->streamChunkUsage($json) !== null) {
                 yield new Finish($finish['reason'], $finish['raw'], $usage, $model, complete: true);
 
                 return;
@@ -429,34 +428,61 @@ class OpenAICompatibleProvider extends AbstractProvider implements StructuredStr
         return is_array($json['usage'] ?? null) ? $this->parseUsage($json['usage']) : null;
     }
 
+    /** @param array<mixed> $json */
+    private function mergeStreamUsage(?Usage $previous, array $json): ?Usage
+    {
+        $chunkUsage = $this->streamChunkUsage($json);
+        $rawUsage = $json['usage'] ?? null;
+        if ($previous === null || !is_array($rawUsage)) {
+            return $chunkUsage ?? $previous;
+        }
+
+        return $this->mergeUsageCounts($rawUsage, $previous, $chunkUsage?->cacheWriteTokens);
+    }
+
     /**
      * Normalised usage from an OpenAI chat `usage` object, for chat() and streaming.
      * prompt_tokens already counts cached input and completion_tokens already counts
      * reasoning; the cached and reasoning figures come from the *_details objects.
      * totalTokens is the provider's total, else prompt + completion. Null when the
-     * payload has no token counts.
+     * payload has no prompt, completion or total count, or its derived total overflows.
      *
      * @param array<mixed> $usage
      */
     protected function parseUsage(array $usage): ?Usage
     {
+        return $this->mergeUsageCounts($usage);
+    }
+
+    /** @param array<mixed> $usage */
+    private function mergeUsageCounts(array $usage, ?Usage $previous = null, ?int $cacheWrite = null): ?Usage
+    {
         $count = TokenCount::from(...);
         $prompt = $count($usage['prompt_tokens'] ?? null);
         $completion = $count($usage['completion_tokens'] ?? null);
         $total = $count($usage['total_tokens'] ?? null);
-        $cached = $count($usage['prompt_tokens_details']['cached_tokens'] ?? null);
-        $reasoning = $count($usage['completion_tokens_details']['reasoning_tokens'] ?? null);
 
-        if ($prompt === null && $completion === null && $total === null) {
+        if ($previous === null && $prompt === null && $completion === null && $total === null) {
             return null;
         }
 
+        $mergedPrompt = $prompt ?? $previous->promptTokens ?? 0;
+        $mergedCompletion = $completion ?? $previous->completionTokens ?? 0;
+        if ($total === null && ($prompt !== null || $completion !== null)) {
+            if ($mergedPrompt > PHP_INT_MAX - $mergedCompletion) {
+                return $previous;
+            }
+
+            $total = $mergedPrompt + $mergedCompletion;
+        }
+
         return new Usage(
-            promptTokens: $prompt ?? 0,
-            completionTokens: $completion ?? 0,
-            totalTokens: $total ?? ($prompt ?? 0) + ($completion ?? 0),
-            cacheReadTokens: $cached,
-            reasoningTokens: $reasoning,
+            promptTokens: $mergedPrompt,
+            completionTokens: $mergedCompletion,
+            totalTokens: $total ?? $previous->totalTokens ?? 0,
+            cacheReadTokens: $count($usage['prompt_tokens_details']['cached_tokens'] ?? null) ?? $previous?->cacheReadTokens,
+            cacheWriteTokens: $cacheWrite ?? $previous?->cacheWriteTokens,
+            reasoningTokens: $count($usage['completion_tokens_details']['reasoning_tokens'] ?? null) ?? $previous?->reasoningTokens,
         );
     }
 

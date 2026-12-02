@@ -169,6 +169,20 @@ test('LlamaServerProvider reads the final chunk timings as usage when include_us
         ]);
 });
 
+test('LlamaServerProvider replaces earlier usage with the final timings snapshot', function () {
+    $client = new MockHttpClient(new MockResponse(llamaServerBody([
+        llamaServerChunk(['content' => 'Hi']) + ['usage' => ['prompt_tokens' => 1, 'completion_tokens' => 1]],
+        llamaServerChunk([], 'stop') + ['timings' => ['prompt_n' => 3, 'cache_n' => 2, 'predicted_n' => 7]],
+    ], done: false)));
+    $provider = new LlamaServerProvider(model: 'local', httpClient: $client);
+
+    // Merging the final frame as sparse usage misses the timings snapshot.
+    expect(iterator_to_array($provider->streamEvents([new UserMessage('hi')]), false))->toEqual([
+        new TextDelta('Hi'),
+        new Finish(ProviderFinishReason::Stop, 'stop', new Usage(5, 7, 12, cacheReadTokens: 2), 'qwen2.5-1.5b-instruct-q4_k_m.gguf', complete: true),
+    ]);
+});
+
 test('LlamaServerProvider chat() returns llama-server reasoning_content as the response reasoning', function () {
     $requests = [];
     $client = llamaServerClient([new MockResponse(json_encode([

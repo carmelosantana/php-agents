@@ -280,3 +280,27 @@ test('OpenAICompatibleUsageReport recovers the last held usage on abandon with c
         ->and($listener->reports[0]->complete)->toBeFalse()
         ->and($listener->reports[0]->failed)->toBeTrue();
 });
+
+test('OpenAICompatibleUsageReport merges partial held usage on abandon', function () {
+    $listener = chatCompletionsUsageListener();
+    $body = <<<'SSE'
+        data: {"choices":[{"delta":{"content":"yes"}}]}
+
+        data: {"usage":{"prompt_tokens":100,"completion_tokens":40,"total_tokens":140}}
+
+        data: {"usage":{"completion_tokens":45}}
+
+        SSE;
+    $provider = (new OpenAICompatibleProvider('requested-model', httpClient: new MockHttpClient(new MockResponse($body))))
+        ->withUsageListener($listener);
+
+    foreach ($provider->streamEvents([new UserMessage('Answer the question')]) as $event) {
+        expect($event)->toEqual(new TextDelta('yes'));
+        break;
+    }
+
+    // Replacing usage during the held scan loses the earlier prompt count.
+    expect($listener->reports)->toHaveCount(1)
+        ->and($listener->reports[0]->usage)->toEqual(new Usage(100, 45, 145))
+        ->and($listener->reports[0]->complete)->toBeFalse();
+});
