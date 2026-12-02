@@ -306,8 +306,8 @@ final class UsageFixture implements UsageListener
     public function abandonedUsage(): ?Usage
     {
         return match ($this->format) {
-            'anthropic', 'chat-completions', 'responses' => new Usage(12, 5, 17),
-            default => null,
+            'anthropic', 'chat-completions', 'responses', 'gemini' => new Usage(12, 5, 17),
+            'cli' => null,
         };
     }
 

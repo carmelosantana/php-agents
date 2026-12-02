@@ -89,15 +89,17 @@ final class CliProvider implements ProviderInterface, UsageReporting
         $response = null;
         $reason = ProviderFinishReason::Error;
         $processFailed = false;
+        $complete = null;
         $start = (int) hrtime(true);
         try {
             $response = $this->adapterChat($request, $processFailed);
             $response = $this->limitToolCalls($response);
             $reason = $response->finishReason;
+            $complete = true;
 
             return $response;
         } finally {
-            $this->reportUsage($operation, $start, $response?->model, $response?->usage, $reason, $processFailed);
+            $this->reportUsage($operation, $start, $response?->model, $response?->usage, $reason, $processFailed, $complete);
         }
     }
 
@@ -218,7 +220,7 @@ final class CliProvider implements ProviderInterface, UsageReporting
                 $reason = ProviderFinishReason::Error;
             }
 
-            $finish = new Finish($reason, '', $usage, $model, $contentBlocks);
+            $finish = new Finish($reason, '', $usage, $model, $contentBlocks, complete: !$sawError && !$processFailed);
         } finally {
             $this->reportUsage(
                 $operation,
@@ -227,6 +229,7 @@ final class CliProvider implements ProviderInterface, UsageReporting
                 $usage,
                 $finish->reason ?? ProviderFinishReason::Error,
                 $processFailed,
+                $finish->complete ?? false,
             );
         }
 
@@ -294,6 +297,7 @@ final class CliProvider implements ProviderInterface, UsageReporting
         ?Usage $usage,
         ProviderFinishReason $reason,
         bool $processFailed,
+        ?bool $complete,
     ): void {
         if ($this->usageListener === null) {
             return;
@@ -311,6 +315,7 @@ final class CliProvider implements ProviderInterface, UsageReporting
             finishReason: $failed ? ProviderFinishReason::Error : $reason,
             durationMs: intdiv((int) hrtime(true) - $start, 1_000_000),
             failed: $failed,
+            complete: $complete,
         );
 
         try {

@@ -67,7 +67,7 @@ function geminiChunk(array $parts, ?string $finishReason = null, array $extra = 
     return ['candidates' => [$candidate], ...$extra];
 }
 
-test('streamEvents yields text deltas then one Finish with the raw finish reason', function () {
+test('streamEvents yields a complete Finish with the raw finish reason after the text deltas', function () {
     $events = geminiStreamEvents([
         geminiChunk([['text' => 'Hel']]),
         geminiChunk([['text' => 'lo']], 'STOP'),
@@ -76,7 +76,7 @@ test('streamEvents yields text deltas then one Finish with the raw finish reason
     expect($events)->toEqual([
         new TextDelta('Hel'),
         new TextDelta('lo'),
-        new Finish(ProviderFinishReason::Stop, 'STOP', null, 'gemini-2.5-flash'),
+        new Finish(ProviderFinishReason::Stop, 'STOP', null, 'gemini-2.5-flash', complete: true),
     ]);
 });
 
@@ -105,7 +105,7 @@ test('streamEvents synthesises start, one full delta and an end for each whole f
         new ToolInputStart(1, 'g00000001', 'list_files'),
         new ToolInputDelta(1, 'g00000001', '{}'),
         new ToolInputEnd(1, 'g00000001', 'list_files', []),
-        new Finish(ProviderFinishReason::ToolUse, 'STOP', null, 'gemini-2.5-flash'),
+        new Finish(ProviderFinishReason::ToolUse, 'STOP', null, 'gemini-2.5-flash', complete: true),
     ]);
 });
 
@@ -157,7 +157,7 @@ test('streamEvents keeps the MAX_TOKENS reason when valid calls ended in an earl
         new ToolInputDelta(0, 'g00000000', '{"a":1}'),
         new ToolInputEnd(0, 'g00000000', 'x', ['a' => 1]),
         new TextDelta('cut'),
-        new Finish(ProviderFinishReason::MaxTokens, 'MAX_TOKENS', null, 'gemini-2.5-flash'),
+        new Finish(ProviderFinishReason::MaxTokens, 'MAX_TOKENS', null, 'gemini-2.5-flash', complete: true),
     ]);
 });
 
@@ -174,7 +174,7 @@ test('streamEvents drops a functionCall with no name and finishes with Error', f
         new ToolInputStart(1, 'g00000001', 'now'),
         new ToolInputDelta(1, 'g00000001', '{}'),
         new ToolInputEnd(1, 'g00000001', 'now', []),
-        new Finish(ProviderFinishReason::Error, 'STOP', null, 'gemini-2.5-flash'),
+        new Finish(ProviderFinishReason::Error, 'STOP', null, 'gemini-2.5-flash', complete: true),
     ]);
 });
 
@@ -185,7 +185,7 @@ test('streamEvents emits no tool events when the finish reason drops tool calls'
 
     expect($events)->toEqual([
         new TextDelta('Part'),
-        new Finish($reason, $raw, null, 'gemini-2.5-flash'),
+        new Finish($reason, $raw, null, 'gemini-2.5-flash', complete: true),
     ]);
 })->with([
     'MAX_TOKENS' => ['MAX_TOKENS', ProviderFinishReason::MaxTokens],
@@ -200,7 +200,7 @@ test('streamEvents drops a call whose args are not a JSON object and finishes wi
 
     // The arguments are checked before their delta, so a dropped call gets none.
     expect(geminiEventClasses($events))->toBe([ToolInputStart::class, Finish::class])
-        ->and($events[1])->toEqual(new Finish(ProviderFinishReason::Error, 'STOP', null, 'gemini-2.5-flash'));
+        ->and($events[1])->toEqual(new Finish(ProviderFinishReason::Error, 'STOP', null, 'gemini-2.5-flash', complete: true));
 });
 
 test('streamEvents drops a call whose args nest past the depth cap and finishes with Error', function () {
@@ -210,7 +210,7 @@ test('streamEvents drops a call whose args nest past the depth cap and finishes 
 
     // The arguments are checked before their delta, so a dropped call gets none.
     expect(geminiEventClasses($events))->toBe([ToolInputStart::class, Finish::class])
-        ->and($events[1])->toEqual(new Finish(ProviderFinishReason::Error, 'STOP', null, 'gemini-2.5-flash'));
+        ->and($events[1])->toEqual(new Finish(ProviderFinishReason::Error, 'STOP', null, 'gemini-2.5-flash', complete: true));
 });
 
 test('streamEvents maps a blocked prompt to ContentFilter with the block reason as raw reason', function () {
@@ -219,7 +219,7 @@ test('streamEvents maps a blocked prompt to ContentFilter with the block reason 
     ]);
 
     expect($events)->toEqual([
-        new Finish(ProviderFinishReason::ContentFilter, 'SAFETY', new Usage(3, 0, 3), 'gemini-2.5-flash'),
+        new Finish(ProviderFinishReason::ContentFilter, 'SAFETY', new Usage(3, 0, 3), 'gemini-2.5-flash', complete: false),
     ]);
 });
 
@@ -232,7 +232,7 @@ test('streamEvents folds post-finish usage-only chunks into the single Finish at
 
     expect($events)->toEqual([
         new TextDelta('Done.'),
-        new Finish(ProviderFinishReason::Stop, 'STOP', new Usage(7, 2, 9), 'gemini-2.5-flash'),
+        new Finish(ProviderFinishReason::Stop, 'STOP', new Usage(7, 2, 9), 'gemini-2.5-flash', complete: true),
     ]);
 });
 
@@ -250,15 +250,27 @@ test('streamEvents counts thought tokens as completion and reads cached tokens',
     expect($events[1]->usage)->toEqual(new Usage(20, 9, 29, 6, null, 4));
 });
 
-test('streamEvents yields Finish(Error) when the stream ends without a finish reason', function () {
+test('streamEvents yields Finish(Error) with complete false when there is no finish reason', function () {
     $events = geminiStreamEvents([
         geminiChunk([['text' => 'Half an ans']]),
     ]);
 
     expect($events)->toEqual([
         new TextDelta('Half an ans'),
-        new Finish(ProviderFinishReason::Error, '', null, 'gemini-2.5-flash'),
-    ]);
+        new Finish(ProviderFinishReason::Error, '', null, 'gemini-2.5-flash', complete: false),
+    ])->and($events[1]->complete)->toBeFalse();
+});
+
+test('streamEvents reports complete false if EOF leaves a partial line after the finish reason', function () {
+    $body = geminiEventsBody([geminiChunk([], 'STOP')]) . 'data: {"usageMetadata":';
+    $client = new MockHttpClient(new MockResponse($body));
+    $provider = new GeminiProvider(model: 'gemini-2.5-flash', apiKey: 'key', httpClient: $client);
+
+    // Fails if seeing finishReason is enough, regardless of the partial line.
+    $events = iterator_to_array($provider->streamEvents([]), false);
+    expect($events)->toEqual([
+        new Finish(ProviderFinishReason::Stop, 'STOP', null, 'gemini-2.5-flash', complete: false),
+    ])->and($events[0]->complete)->toBeFalse();
 });
 
 test('streamEvents yields a Tick during a silent gap', function () {
