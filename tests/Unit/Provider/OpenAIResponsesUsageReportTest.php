@@ -79,7 +79,8 @@ test('OpenAIResponsesUsageReport native structured and its chat fallback report 
     expect($report->operation)->toBe('structured')
         ->and($report->model)->toBe('vendor-model')
         ->and($report->finishReason)->toBe($native ? ProviderFinishReason::ToolUse : ProviderFinishReason::Stop)
-        ->and($report->failed)->toBeFalse();
+        ->and($report->failed)->toBeFalse()
+        ->and($report->complete)->toBeTrue();
 })->with(['native' => [true], 'fallback' => [false]]);
 
 test('OpenAIResponsesUsageReport response.failed event reports failed', function (?array $error) {
@@ -109,7 +110,8 @@ test('OpenAIResponsesUsageReport response.failed event reports failed', function
     expect($report->operation)->toBe('stream')
         ->and($report->model)->toBe('requested-model')
         ->and($report->finishReason)->toBe(ProviderFinishReason::Error)
-        ->and($report->failed)->toBeTrue();
+        ->and($report->failed)->toBeTrue()
+        ->and($report->complete)->toBe($error === null);
 })->with([
     'error finish' => [null],
     'exception' => [['code' => 'server_error', 'message' => 'The server had an error.']],
@@ -139,7 +141,8 @@ test('OpenAIResponsesUsageReport abandoned stream retains usage received before 
     expect($report->operation)->toBe('stream')
         ->and($report->model)->toBe('requested-model')
         ->and($report->finishReason)->toBe(ProviderFinishReason::Error)
-        ->and($report->failed)->toBeTrue();
+        ->and($report->failed)->toBeTrue()
+        ->and($report->complete)->toBeFalse();
 });
 
 test('OpenAIResponsesUsageReport concurrent structured fallback and chat preserve their operation labels', function () {
@@ -166,5 +169,52 @@ test('OpenAIResponsesUsageReport concurrent structured fallback and chat preserv
     expect($chat->isTerminated())->toBeTrue()
         ->and($structured->isTerminated())->toBeTrue()
         ->and($client->getRequestsCount())->toBe(2)
-        ->and(array_column($listener->reports, 'operation'))->toBe(['chat', 'structured']);
+        ->and(array_column($listener->reports, 'operation'))->toBe(['chat', 'structured'])
+        ->and(array_column($listener->reports, 'complete'))->toBe([true, true]);
 });
+
+test('OpenAIResponsesUsageReport chat leaves complete null when the request throws', function () {
+    $listener = responsesUsageListener();
+    $client = new MockHttpClient(static function (): never {
+        throw new RuntimeException('Request failed');
+    });
+    $provider = (new OpenAIResponsesProvider('requested-model', httpClient: $client))->withUsageListener($listener);
+
+    expect(fn () => $provider->chat([new UserMessage('Answer the question')]))
+        ->toThrow(RuntimeException::class, 'Request failed');
+
+    expect($listener->reports)->toHaveCount(1)
+        ->and($listener->reports[0]->complete)->toBeNull();
+});
+
+test('OpenAIResponsesUsageReport recovers held completed usage when streaming ends without a Finish', function (bool $throws) {
+    $chunk = '';
+    foreach ([
+        ['type' => 'response.created', 'response' => ['id' => RESPONSES_USAGE_METADATA['id']]],
+        ['type' => 'response.output_text.delta', 'delta' => 'yes'],
+        ...($throws ? [['type' => 'error', 'code' => 'server_error', 'message' => 'Stream failed']] : []),
+        ['type' => 'response.in_progress', 'response' => ['usage' => ['input_tokens' => 12, 'output_tokens' => 1]]],
+        ['type' => 'response.completed', 'response' => RESPONSES_USAGE_METADATA],
+    ] as $event) {
+        $chunk .= 'data: ' . json_encode($event, JSON_THROW_ON_ERROR) . "\n\n";
+    }
+    $chunk .= 'data: {"type":"response.completed","response":{"usage":{"output_tokens":99}}}';
+    $response = new MockResponse($chunk, ['response_headers' => ['x-request-id: req_3']]);
+    $listener = responsesUsageListener();
+    $provider = (new OpenAIResponsesProvider('requested-model', httpClient: new MockHttpClient($response)))
+        ->withUsageListener($listener);
+
+    $stream = $provider->streamEvents([new UserMessage('Answer the question')]);
+    foreach ($stream as $event) {
+        expect($event)->toBeInstanceOf(TextDelta::class);
+        break;
+    }
+    if ($throws) {
+        expect(fn () => $stream->next())->toThrow(ProviderException::class, 'Stream failed');
+    }
+    unset($stream);
+
+    expect($listener->reports)->toHaveCount(1);
+    expectResponsesUsageMetadata($listener->reports[0]);
+    expect($listener->reports[0]->complete)->toBeFalse();
+})->with(['abandon' => [false], 'throw' => [true]]);

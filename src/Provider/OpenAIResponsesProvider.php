@@ -94,23 +94,34 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
             'headers' => $this->headers(),
             'json' => $payload,
         ]);
-        $response = $responseId = $usage = null;
+        $response = $responseId = $usage = $parser = null;
         $finished = false;
         $start = $this->startClock();
 
         try {
             $response = $this->httpClient->request('POST', "{$this->baseUrl}/responses", $requestOptions);
-            foreach (self::cancelOnAbandon($response, $this->readStreamEvents($response, $responseId, $usage, $documentCall)) as $event) {
+            $parser = new SseStreamParser(
+                $this->httpClient,
+                $response,
+                SseStreamParser::DEFAULT_MAX_LINE_BYTES,
+                $this->requestLimits->tickInterval,
+                $this->requestLimits->idleTimeout,
+            );
+            foreach (self::cancelOnAbandon($response, $this->readStreamEvents($parser, $responseId, $usage, $documentCall)) as $event) {
                 if ($event instanceof Finish) {
                     $finished = true;
-                    $this->reportResponseUsage($operation, $start, $response, $responseId, $event->model, $event->usage ?? $usage, $event->reason);
+                    $this->reportResponseUsage($operation, $start, $response, $responseId, $event->model, $event->usage ?? $usage, $event->reason, $event->complete);
                 }
 
                 yield $event;
             }
         } finally {
             if (!$finished) {
-                $this->reportResponseUsage($operation, $start, $response, $responseId, null, $usage, ProviderFinishReason::Error);
+                foreach ($parser?->heldPayloads() ?? [] as $payload) {
+                    $responseData = is_array($payload['response'] ?? null) ? $payload['response'] : [];
+                    $usage = $this->usageForReport($responseData) ?? $usage;
+                }
+                $this->reportResponseUsage($operation, $start, $response, $responseId, null, $usage, ProviderFinishReason::Error, false);
             }
         }
     }
@@ -120,7 +131,7 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
      *
      * @return \Generator<int, StreamEvent, mixed, void>
      */
-    private function readStreamEvents(ResponseInterface $response, ?string &$responseId, ?Usage &$usage, ?string $documentCall): \Generator
+    private function readStreamEvents(SseStreamParser $parser, ?string &$responseId, ?Usage &$usage, ?string $documentCall): \Generator
     {
         // Events, in the order they arrive:
         //   response.output_text.delta | response.refusal.delta → TextDelta (a refusal makes the
@@ -152,14 +163,6 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
         $refused = false;
         $invalidArguments = false;
         $model = $this->model;
-
-        $parser = new SseStreamParser(
-            $this->httpClient,
-            $response,
-            SseStreamParser::DEFAULT_MAX_LINE_BYTES,
-            $this->requestLimits->tickInterval,
-            $this->requestLimits->idleTimeout,
-        );
 
         foreach ($parser->events() as $json) {
             if ($json instanceof Tick) {
@@ -202,7 +205,7 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
                     if (count($calls) >= RequestLimits::MAX_TOOL_CALLS_PER_RESPONSE) {
                         // Stop reading: no further per-call state is kept.
                         $this->logger?->debug('The response opened more than {max} tool calls; it is abandoned', ['max' => RequestLimits::MAX_TOOL_CALLS_PER_RESPONSE]);
-                        yield new Finish(ProviderFinishReason::Error, 'tool_call_overflow', null, $model);
+                        yield new Finish(ProviderFinishReason::Error, 'tool_call_overflow', null, $model, complete: false);
 
                         return;
                     }
@@ -290,7 +293,7 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
                     }
                 }
 
-                yield new Finish($reason, 'completed', $this->parseUsage($responseData), $model);
+                yield new Finish($reason, 'completed', $this->parseUsage($responseData), $model, complete: true);
 
                 return;
             } elseif ($eventType === 'response.incomplete' || $eventType === 'response.failed') {
@@ -309,6 +312,7 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
                     $status === 'incomplete' && is_string($incompleteReason) && $incompleteReason !== '' ? $incompleteReason : $status,
                     $this->parseUsage($responseData),
                     $model,
+                    complete: true,
                 );
 
                 return;
@@ -322,7 +326,7 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
             }
         }
 
-        yield new Finish(ProviderFinishReason::Error, model: $model);
+        yield new Finish(ProviderFinishReason::Error, model: $model, complete: false);
     }
 
     /**
@@ -473,6 +477,7 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
         $response = $result = null;
         $data = [];
         $reason = ProviderFinishReason::Error;
+        $complete = null;
         $start = $this->startClock();
 
         try {
@@ -484,6 +489,7 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
                     if (($item['type'] ?? '') === 'function_call' && ($item['name'] ?? '') === $toolName) {
                         $decoded = json_decode($item['arguments'] ?? '{}', true) ?? [];
                         $reason = $this->mapStatus($data, true, false);
+                        $complete = true;
 
                         return $decoded;
                     }
@@ -492,6 +498,7 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
 
             $result = $this->parseResponse($data);
             $reason = $result->finishReason;
+            $complete = true;
 
             return $result;
         } finally {
@@ -503,6 +510,7 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
                 $data['model'] ?? null,
                 $result === null ? $this->usageForReport($data) : $result->usage,
                 $reason,
+                $complete,
             );
         }
     }
@@ -515,6 +523,7 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
         mixed $model,
         ?Usage $usage,
         ProviderFinishReason $reason,
+        ?bool $complete,
     ): void {
         $durationMs = $this->elapsedMs($start);
         $requestedModel = $this->getModel();
@@ -530,6 +539,7 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
             finishReason: $reason,
             durationMs: $durationMs,
             failed: $failed,
+            complete: $complete,
         ));
     }
 

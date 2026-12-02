@@ -9,6 +9,7 @@ use CarmeloSantana\PHPAgents\Message\UserMessage;
 use CarmeloSantana\PHPAgents\Provider\AnthropicProvider;
 use CarmeloSantana\PHPAgents\Provider\Response;
 use CarmeloSantana\PHPAgents\Provider\Stream\Finish;
+use CarmeloSantana\PHPAgents\Provider\Stream\TextDelta;
 use CarmeloSantana\PHPAgents\Provider\Usage;
 use CarmeloSantana\PHPAgents\Provider\UsageReport;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -74,7 +75,8 @@ test('Anthropic chat report carries ids and cache usage', function () {
         ->and($report->usage)->toEqual($response->usage)
         ->and($report->usage?->cacheReadTokens)->toBe(3)
         ->and($report->usage?->cacheWriteTokens)->toBe(2)
-        ->and($report->failed)->toBeFalse();
+        ->and($report->failed)->toBeFalse()
+        ->and($report->complete)->toBeTrue();
 });
 
 test('Anthropic structured native and both fallbacks report once as structured', function (string $schema, bool $native, bool $decoded) {
@@ -101,7 +103,8 @@ test('Anthropic structured native and both fallbacks report once as structured',
         ->and($report->requestId)->toBe('req_1')
         ->and($report->responseId)->toBe('msg_1')
         ->and($report->usage)->toEqual(new Usage(15, 5, 20, 3, 2))
-        ->and($report->failed)->toBeFalse();
+        ->and($report->failed)->toBeFalse()
+        ->and($report->complete)->toBeTrue();
 })->with([
     'native' => ['{"type":"object","properties":{"answer":{"type":"string"}}}', true, true],
     'unrepresentable schema' => ['{"type":"object"}', false, true],
@@ -123,6 +126,7 @@ test('Anthropic stream reports by the time it yields Finish', function () {
     expect($event)->toBeInstanceOf(Finish::class)
         ->and($listener->reports)->toHaveCount(1)
         ->and($listener->reports[0]->usage)->toEqual($event->usage)
+        ->and($listener->reports[0]->complete)->toBe($event->complete)
         ->and($listener->reports[0]->failed)->toBeFalse();
 
     unset($events);
@@ -144,5 +148,49 @@ test('Anthropic stream failure retains the ids and usage received before the err
         ->and($report->usage)->toEqual(new Usage(15, 5, 20, 3, 2))
         ->and($report->model)->toBe('requested-model')
         ->and($report->finishReason)->toBe(ProviderFinishReason::Error)
-        ->and($report->failed)->toBeTrue();
+        ->and($report->failed)->toBeTrue()
+        ->and($report->complete)->toBeFalse();
 });
+
+test('Anthropic chat report leaves complete null when the request throws', function () {
+    $listener = anthropicUsageListener();
+    $client = new MockHttpClient(static function (): never {
+        throw new RuntimeException('Request failed');
+    });
+    $provider = (new AnthropicProvider(httpClient: $client))->withUsageListener($listener);
+
+    expect(fn () => $provider->chat([new UserMessage('Answer the question')]))
+        ->toThrow(RuntimeException::class, 'Request failed');
+
+    expect($listener->reports)->toHaveCount(1)
+        ->and($listener->reports[0]->complete)->toBeNull();
+});
+
+test('Anthropic recovers the last held output usage when streaming ends without a Finish', function (bool $throws) {
+    $events = [
+        ['type' => 'message_start', 'message' => ['id' => 'msg_1', 'usage' => ANTHROPIC_REPORTED_USAGE]],
+        ['type' => 'content_block_delta', 'delta' => ['type' => 'text_delta', 'text' => 'yes']],
+        ...($throws ? [['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Overloaded']]] : []),
+        ['type' => 'message_delta', 'usage' => ['output_tokens' => 7]],
+        ['type' => 'message_delta', 'usage' => ['output_tokens' => 9]],
+    ];
+    $chunk = implode('', array_map(static fn (array $event): string => 'data: ' . json_encode($event, JSON_THROW_ON_ERROR) . "\n\n", $events));
+    $chunk .= 'data: {"type":"message_delta","usage":{"output_tokens":99}}';
+    $listener = anthropicUsageListener();
+    $provider = (new AnthropicProvider(httpClient: new MockHttpClient(new MockResponse($chunk))))
+        ->withUsageListener($listener);
+
+    $stream = $provider->streamEvents([new UserMessage('Answer the question')]);
+    foreach ($stream as $event) {
+        expect($event)->toBeInstanceOf(TextDelta::class);
+        break;
+    }
+    if ($throws) {
+        expect(fn () => $stream->next())->toThrow(ProviderException::class, 'Overloaded');
+    }
+    unset($stream);
+
+    expect($listener->reports)->toHaveCount(1)
+        ->and($listener->reports[0]->usage)->toEqual(new Usage(15, 9, 24, 3, 2))
+        ->and($listener->reports[0]->complete)->toBeFalse();
+})->with(['abandon' => [false], 'throw' => [true]]);

@@ -87,7 +87,7 @@ function responsesCompleted(array $response = []): array
     return ['type' => 'response.completed', 'response' => ['model' => 'gpt-4o-2024', 'status' => 'completed', ...$response]];
 }
 
-test('streamEvents yields text deltas then one Finish with the completed usage and model', function () {
+test('streamEvents yields text deltas then one Finish with usage, model and complete true', function () {
     $events = responsesStreamEvents([
         ['type' => 'response.created', 'response' => ['model' => 'gpt-4o-2024', 'status' => 'in_progress', 'usage' => null]],
         ['type' => 'response.output_text.delta', 'delta' => 'He'],
@@ -98,7 +98,7 @@ test('streamEvents yields text deltas then one Finish with the completed usage a
     expect($events)->toEqual([
         new TextDelta('He'),
         new TextDelta('llo'),
-        new Finish(ProviderFinishReason::Stop, 'completed', new Usage(5, 2, 7), 'gpt-4o-2024'),
+        new Finish(ProviderFinishReason::Stop, 'completed', new Usage(5, 2, 7), 'gpt-4o-2024', complete: true),
     ]);
 });
 
@@ -125,7 +125,7 @@ test('streamEvents yields reasoning summary deltas and refusal text', function (
     expect($events)->toEqual([
         new ReasoningDelta('thinking'),
         new TextDelta('I cannot help.'),
-        new Finish(ProviderFinishReason::Refusal, 'completed', null, 'gpt-4o-2024'),
+        new Finish(ProviderFinishReason::Refusal, 'completed', null, 'gpt-4o-2024', complete: true),
     ]);
 });
 
@@ -143,7 +143,7 @@ test('streamEvents yields start, deltas with the call id repeated, and an end wh
         new ToolInputDelta(0, 'call_1', '{"city"'),
         new ToolInputDelta(0, 'call_1', ':"NYC"}'),
         new ToolInputEnd(0, 'call_1', 'get_weather', ['city' => 'NYC']),
-        new Finish(ProviderFinishReason::ToolUse, 'completed', null, 'gpt-4o-2024'),
+        new Finish(ProviderFinishReason::ToolUse, 'completed', null, 'gpt-4o-2024', complete: true),
     ]);
 });
 
@@ -195,7 +195,7 @@ test('streamEvents opens a call from a done item that was never added', function
         new ToolInputStart(0, 'call_1', 'get_weather'),
         new ToolInputDelta(0, 'call_1', '{"city":"NYC"}'),
         new ToolInputEnd(0, 'call_1', 'get_weather', ['city' => 'NYC']),
-        new Finish(ProviderFinishReason::ToolUse, 'completed', null, 'gpt-4o-2024'),
+        new Finish(ProviderFinishReason::ToolUse, 'completed', null, 'gpt-4o-2024', complete: true),
     ]);
 });
 
@@ -269,7 +269,7 @@ test('streamEvents ends a call that never got its done item when the response co
 
     expect(array_slice($events, 2))->toEqual([
         new ToolInputEnd(0, 'call_1', 'get_weather', ['city' => 'NYC']),
-        new Finish(ProviderFinishReason::ToolUse, 'completed', null, 'gpt-4o-2024'),
+        new Finish(ProviderFinishReason::ToolUse, 'completed', null, 'gpt-4o-2024', complete: true),
     ]);
 });
 
@@ -287,7 +287,7 @@ test('streamEvents finishes with Refusal when a refusal streams alongside tool c
         new ToolInputStart(0, 'call_1', 'get_weather'),
         new ToolInputDelta(0, 'call_1', '{"city":"NYC"}'),
         new ToolInputEnd(0, 'call_1', 'get_weather', ['city' => 'NYC']),
-        new Finish(ProviderFinishReason::Refusal, 'completed', null, 'gpt-4o-2024'),
+        new Finish(ProviderFinishReason::Refusal, 'completed', null, 'gpt-4o-2024', complete: true),
     ]);
 });
 
@@ -338,7 +338,7 @@ test('streamEvents reads cached and reasoning tokens and keeps the provider tota
     ]);
 
     expect($events)->toEqual([
-        new Finish(ProviderFinishReason::Stop, 'completed', new Usage(20, 10, 31, cacheReadTokens: 8, reasoningTokens: 3), 'gpt-4o-2024'),
+        new Finish(ProviderFinishReason::Stop, 'completed', new Usage(20, 10, 31, cacheReadTokens: 8, reasoningTokens: 3), 'gpt-4o-2024', complete: true),
     ]);
 });
 
@@ -350,7 +350,7 @@ test('streamEvents totals input and output when the provider sends no total', fu
     expect($events[0]->usage)->toEqual(new Usage(5, 2, 7));
 });
 
-test('streamEvents maps an incomplete or failed response with its raw reason', function (array $response, ProviderFinishReason $reason, string $rawReason) {
+test('streamEvents marks incomplete or failed response events complete with their raw reason', function (array $response, ProviderFinishReason $reason, string $rawReason) {
     $events = responsesStreamEvents([
         responsesCallAdded(0, 'call_1', 'get_weather'),
         responsesArgsDelta(0, '{"ci'),
@@ -362,7 +362,7 @@ test('streamEvents maps an incomplete or failed response with its raw reason', f
     ]);
 
     expect(array_filter($events, fn($e) => $e instanceof ToolInputEnd))->toBe([])
-        ->and($events[array_key_last($events)])->toEqual(new Finish($reason, $rawReason, new Usage(4, 2, 6), 'gpt-4o-2024'));
+        ->and($events[array_key_last($events)])->toEqual(new Finish($reason, $rawReason, new Usage(4, 2, 6), 'gpt-4o-2024', complete: true));
 })->with([
     'max_output_tokens' => [['status' => 'incomplete', 'incomplete_details' => ['reason' => 'max_output_tokens']], ProviderFinishReason::MaxTokens, 'max_output_tokens'],
     'content_filter' => [['status' => 'incomplete', 'incomplete_details' => ['reason' => 'content_filter']], ProviderFinishReason::ContentFilter, 'content_filter'],
@@ -384,7 +384,7 @@ test('streamEvents throws a generic error type when an error code is not a strin
 })->with(['error event' => ['error'], 'failed response' => ['failed']])
     ->throws(ProviderException::class, 'error: Rate limit reached.');
 
-test('streamEvents yields Finish(Error) when the stream ends without a terminal event', function () {
+test('streamEvents yields Finish(Error) with complete false at EOF before a terminal event', function () {
     $events = responsesStreamEvents([
         ['type' => 'response.created', 'response' => ['model' => 'gpt-4o-2024']],
         responsesCallAdded(0, 'call_1', 'get_weather'),
@@ -393,7 +393,22 @@ test('streamEvents yields Finish(Error) when the stream ends without a terminal 
     ]);
 
     expect(responsesEventClasses($events))->toBe([ToolInputStart::class, ToolInputDelta::class, TextDelta::class, Finish::class])
-        ->and($events[3])->toEqual(new Finish(ProviderFinishReason::Error, '', null, 'gpt-4o-2024'));
+        ->and($events[3])->toEqual(new Finish(ProviderFinishReason::Error, '', null, 'gpt-4o-2024', complete: false))
+        ->and($events[3]->complete)->toBeFalse();
+});
+
+test('streamEvents marks tool call overflow as complete false', function () {
+    $calls = array_map(
+        static fn (int $index): array => responsesCallAdded($index, "call_{$index}", 'lookup'),
+        range(0, RequestLimits::MAX_TOOL_CALLS_PER_RESPONSE),
+    );
+    $events = responsesStreamEvents([...$calls, responsesCompleted()]);
+    $finish = end($events);
+
+    expect($finish)->toBeInstanceOf(Finish::class)
+        ->and($finish->reason)->toBe(ProviderFinishReason::Error)
+        ->and($finish->rawReason)->toBe('tool_call_overflow')
+        ->and($finish->complete)->toBeFalse();
 });
 
 test('streamEvents yields a Tick during a silent gap', function () {

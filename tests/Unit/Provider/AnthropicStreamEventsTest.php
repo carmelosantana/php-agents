@@ -100,7 +100,7 @@ function anthropicEvBlockStop(int $index): array
 
 const ANTHROPIC_EV_MESSAGE_STOP = ['type' => 'message_stop'];
 
-test('streamEvents maps thinking and text deltas to ReasoningDelta and TextDelta', function () {
+test('streamEvents maps thinking and text deltas and marks message_stop complete', function () {
     $events = anthropicStreamEvents(
         anthropicEvStart(),
         ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'thinking', 'thinking' => '', 'signature' => '']],
@@ -120,6 +120,7 @@ test('streamEvents maps thinking and text deltas to ReasoningDelta and TextDelta
         ->and($events[1]->delta)->toBe('Hi')
         ->and($events[2]->delta)->toBe(' there')
         ->and($events[3]->reason)->toBe(ProviderFinishReason::Stop)
+        ->and($events[3]->complete)->toBeTrue()
         ->and($events[3]->rawReason)->toBe('end_turn')
         ->and($events[3]->model)->toBe('claude-test')
         ->and($events[3]->contentBlocks)->toBe([
@@ -231,7 +232,7 @@ test('streamEvents combines message_start input and cache usage with message_del
     expect(end($events)->usage)->toEqual(new Usage(55, 7, 62, 40, 10, null));
 });
 
-test('streamEvents ends with Finish Error when the stream stops before message_stop', function () {
+test('streamEvents marks EOF before message_stop as complete false with Finish Error', function () {
     $events = anthropicStreamEvents(
         anthropicEvStart(),
         anthropicEvTool(0, 'toolu_1', 'lookup'),
@@ -243,6 +244,7 @@ test('streamEvents ends with Finish Error when the stream stops before message_s
     expect(array_filter($events, fn($e) => $e instanceof Finish))->toHaveCount(1)
         ->and($finish)->toBeInstanceOf(Finish::class)
         ->and($finish->reason)->toBe(ProviderFinishReason::Error)
+        ->and($finish->complete)->toBeFalse()
         ->and($finish->rawReason)->toBe('tool_use')
         ->and($finish->contentBlocks)->toBe([])
         ->and(array_filter($events, fn($e) => $e instanceof ToolInputEnd))->toBe([]);
@@ -255,6 +257,20 @@ test('streamEvents reports an empty raw reason when the stream ends before any s
     expect($finish)->toBeInstanceOf(Finish::class)
         ->and($finish->reason)->toBe(ProviderFinishReason::Error)
         ->and($finish->rawReason)->toBe('');
+});
+
+test('streamEvents marks tool call overflow as complete false', function () {
+    $calls = array_map(
+        static fn (int $index): array => anthropicEvTool($index, "call_{$index}", 'lookup'),
+        range(0, RequestLimits::MAX_TOOL_CALLS_PER_RESPONSE),
+    );
+    $events = anthropicStreamEvents(...[...$calls, ANTHROPIC_EV_MESSAGE_STOP]);
+    $finish = end($events);
+
+    expect($finish)->toBeInstanceOf(Finish::class)
+        ->and($finish->reason)->toBe(ProviderFinishReason::Error)
+        ->and($finish->rawReason)->toBe('tool_call_overflow')
+        ->and($finish->complete)->toBeFalse();
 });
 
 test('streamEvents yields a Tick during a silent gap', function () {
