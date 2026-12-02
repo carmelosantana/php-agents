@@ -15,7 +15,8 @@ See [Stream completion](PROVIDERS.md#stream-completion) for each provider's end 
 | Change | Who is affected | What to do |
 |--------|-----------------|------------|
 | When a consumer abandons an SSE stream, the usage listener can report exact usage from bytes already held by the parser. The same recovery runs when a stream throws before `Finish`. | Usage listeners tracking interrupted requests | Use the reported token counts when available. `complete` is `false` when the stream ends without a `Finish`. |
-| OpenAI-compatible streams finish on `[DONE]` instead of the first usage chunk after the finish reason. A later usage frame before `[DONE]` takes precedence. | Consumers of OpenAI-compatible streams | Read the final usage from `Finish`. Check `complete` to distinguish `[DONE]` from EOF. |
+| `SseStreamParser::events()` now ends at `data: [DONE]`. Previously it skipped the sentinel and kept reading. | Direct callers of `SseStreamParser` that rely on payloads after `[DONE]` | Arrange for those payloads to arrive before `[DONE]`. |
+| OpenAI-compatible streams now yield `Finish` on `[DONE]`. The last usage frame before `[DONE]` takes precedence. If a server sends usage, omits `[DONE]`, and keeps the connection open, the stream waits for EOF or the idle timeout. EOF yields `Finish` with `complete: false`. The idle timeout throws `TimeoutException`. Previously `Finish` arrived at the first usage chunk after the finish reason. | Consumers of OpenAI-compatible streams | Read the final usage from `Finish`. Check `complete` to see whether `[DONE]` arrived. |
 
 ## Upgrading to 0.22.1
 

@@ -57,3 +57,25 @@ test('the 0.23.0 upgrade notes cover completion fields and usage recovery', func
     expect(preg_match('/^### Behaviour changes\n(.*?)(?=^### |\z)/ms', $section[1], $behaviour))->toBe(1);
     expect($behaviour[1])->toContain('| When a consumer abandons an SSE stream, the usage listener can report exact usage from bytes already held by the parser.');
 });
+
+test('the 0.23.0 upgrade notes cover :dataset', function (string $rowStart, array $details) {
+    $upgrading = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/UPGRADING.md');
+
+    expect(preg_match('/^## Upgrading to 0\.23\.0\n(.*?)(?=^## |\z)/ms', $upgrading, $section))->toBe(1);
+    expect(preg_match('/^### Behaviour changes\n(.*?)(?=^### |\z)/ms', $section[1], $behaviour))->toBe(1);
+    expect(preg_match('/^\| ' . preg_quote($rowStart, '/') . '[^\n]*$/m', $behaviour[1], $row))->toBe(1);
+    expect($row[0])->toContain(...$details);
+})->with([
+    // Mutations: omit the parser row or omit its effect on direct callers.
+    'the parser sentinel' => ['`SseStreamParser::events()`', [
+        'now ends at `data: [DONE]`. Previously it skipped the sentinel and kept reading.',
+        'Direct callers of `SseStreamParser` that rely on payloads after `[DONE]`',
+    ]],
+    // Mutation: omit the Finish timing for servers that keep the connection open without [DONE].
+    'the OpenAI-compatible finish timing' => ['OpenAI-compatible streams', [
+        'the first usage chunk after the finish reason',
+        'a server sends usage, omits `[DONE]`, and keeps the connection open',
+        'the stream waits for EOF or the idle timeout',
+        'EOF yields `Finish` with `complete: false`. The idle timeout throws `TimeoutException`.',
+    ]],
+]);

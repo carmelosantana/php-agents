@@ -23,8 +23,11 @@ For a stream, `complete` has these meanings.
 | Anthropic | `message_stop` |
 | OpenAI Responses | `response.completed`, `response.incomplete` or `response.failed` |
 | Gemini | A chunk carrying `finishReason` or `promptFeedback.blockReason`, followed by the end of the stream with no partial line held |
-| `CliProvider` | A run that returns a result |
+| `CliProvider` | A `ClaudeCliVendorAdapter` `result` event and a clean exit |
 | `StreamsEventsFromResponses` | A `chat()` response it received whole |
+
+A clean stream through any other streaming adapter reports `complete: null`. For adapters using
+the blocking fallback for `streamEvents()`, a parsed result and a clean exit give `complete: true`.
 
 The finish reason keeps its existing meaning. Receiving `[DONE]` without a `finish_reason`
 still yields `Finish(Error)` with `complete: true`. A stream's `UsageReport::$complete` matches
