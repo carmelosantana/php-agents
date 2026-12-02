@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use CarmeloSantana\PHPAgents\Enum\ProviderFinishReason;
+use CarmeloSantana\PHPAgents\Exception\ProviderException;
 use CarmeloSantana\PHPAgents\Message\UserMessage;
 use CarmeloSantana\PHPAgents\Provider\OpenAICompatibleProvider;
 use CarmeloSantana\PHPAgents\Provider\RequestLimits;
@@ -415,4 +416,57 @@ test('chat normalises usage the same way as streaming', function () {
 
     expect($provider->chat([new UserMessage('hi')])->usage)
         ->toEqual(new Usage(20, 10, 30, cacheReadTokens: 8, reasoningTokens: 3));
+});
+
+test('streamEvents throws on an in-band error frame after the finish chunk', function () {
+    $client = new MockHttpClient([new MockResponse(openAIEventsBody([
+        ['choices' => [['index' => 0, 'delta' => ['content' => 'partial']]]],
+        ['choices' => [['index' => 0, 'delta' => [], 'finish_reason' => 'stop']]],
+        ['error' => ['message' => 'upstream died', 'code' => 502]],
+    ]), ['http_code' => 200])]);
+    $provider = new OpenAICompatibleProvider(model: 'gpt-4o', apiKey: 'key', httpClient: $client);
+    $events = [];
+
+    // Fails if the error frame is skipped: the stream then ends Finish(Stop) after [DONE].
+    expect(function () use ($provider, &$events) {
+        foreach ($provider->streamEvents([new UserMessage('hi')]) as $event) {
+            $events[] = $event;
+        }
+    })->toThrow(ProviderException::class, '502: upstream died');
+    expect(openAIEventClasses($events))->toBe([TextDelta::class]);
+});
+
+test('streamEvents throws on an in-band error frame before any finish, naming its type', function () {
+    // Fails if an error frame before the finish only ends Finish(Error) and loses the message.
+    expect(fn() => openAIStreamEvents([
+        ['choices' => [['index' => 0, 'delta' => ['content' => 'partial']]]],
+        ['error' => ['message' => 'overloaded', 'type' => 'server_error']],
+    ]))->toThrow(ProviderException::class, 'server_error: overloaded');
+});
+
+test('streamEvents reports a failed usage report for an in-band error frame', function () {
+    $client = new MockHttpClient([new MockResponse(openAIEventsBody([
+        ['choices' => [['index' => 0, 'delta' => [], 'finish_reason' => 'stop']]],
+        ['error' => ['message' => 'upstream died']],
+    ]), ['http_code' => 200])]);
+    $listener = new class implements CarmeloSantana\PHPAgents\Contract\UsageListener {
+        /** @var list<CarmeloSantana\PHPAgents\Provider\UsageReport> */
+        public array $reports = [];
+
+        public function onUsage(CarmeloSantana\PHPAgents\Provider\UsageReport $report): void
+        {
+            $this->reports[] = $report;
+        }
+    };
+    $provider = (new OpenAICompatibleProvider(model: 'gpt-4o', apiKey: 'key', httpClient: $client))->withUsageListener($listener);
+
+    try {
+        iterator_to_array($provider->streamEvents([new UserMessage('hi')]), false);
+    } catch (ProviderException) {
+    }
+
+    // Fails if the error frame is skipped: the report then says Stop and not failed.
+    expect($listener->reports)->toHaveCount(1)
+        ->and($listener->reports[0]->failed)->toBeTrue()
+        ->and($listener->reports[0]->finishReason)->toBe(ProviderFinishReason::Error);
 });

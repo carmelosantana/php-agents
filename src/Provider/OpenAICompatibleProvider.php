@@ -9,6 +9,7 @@ use CarmeloSantana\PHPAgents\Contract\MessageInterface;
 use CarmeloSantana\PHPAgents\Contract\StructuredStreaming;
 use CarmeloSantana\PHPAgents\Contract\ToolInterface;
 use CarmeloSantana\PHPAgents\Enum\ProviderFinishReason;
+use CarmeloSantana\PHPAgents\Exception\ProviderException;
 use CarmeloSantana\PHPAgents\Provider\Internal\StructuredStream;
 use CarmeloSantana\PHPAgents\Provider\Internal\TokenCount;
 use CarmeloSantana\PHPAgents\Provider\Stream\Finish;
@@ -204,7 +205,8 @@ class OpenAICompatibleProvider extends AbstractProvider implements StructuredStr
         // ToolInputEnd in the order the calls opened. The single Finish waits for usage: it is
         // yielded on the first chunk from the finish chunk onward that carries `usage` (OpenAI
         // sends it in a separate chunk with empty choices), else at the end of the stream.
-        // A stream that ends without a finish_reason yields Finish(Error).
+        // A stream that ends without a finish_reason yields Finish(Error). An `error` frame read
+        // before the Finish throws ProviderException::streamError(), as Anthropic's error event does.
         /** @var array<int, array{id: string, name: string, arguments: string}> $calls position → call */
         $calls = [];
         /** @var array<int, int> $openCallAt provider index → position of the call open there */
@@ -231,6 +233,17 @@ class OpenAICompatibleProvider extends AbstractProvider implements StructuredStr
                 yield $json;
 
                 continue;
+            }
+
+            // An in-band error frame ({"error": {...}}) ends the stream with an exception, finished or not.
+            if (is_array($json['error'] ?? null)) {
+                $error = $json['error'];
+                $type = $error['type'] ?? $error['code'] ?? 'error';
+
+                throw ProviderException::streamError(
+                    is_scalar($type) ? (string) $type : 'error',
+                    is_scalar($error['message'] ?? null) ? (string) $error['message'] : 'unknown stream error',
+                );
             }
 
             $model = is_string($json['model'] ?? null) && $json['model'] !== '' ? $json['model'] : $model;
