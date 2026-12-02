@@ -1,0 +1,41 @@
+<?php
+
+declare(strict_types=1);
+
+function cliSubscriptionUpgradeSection(): string
+{
+    $upgrading = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/UPGRADING.md');
+    preg_match('/^## Upgrading to 0\.24\.0\n(.*?)(?=^## Upgrading to )/ms', $upgrading, $m);
+
+    return $m[1] ?? '';
+}
+
+test('the 0.24.0 upgrade notes exist and link the CLI subscription docs', function () {
+    // Mutations: remove the 0.24.0 section or its link to the PROVIDERS.md section.
+    expect(cliSubscriptionUpgradeSection())
+        ->not->toBe('')
+        ->toContain('PROVIDERS.md#cli-subscription-providers');
+});
+
+test('the 0.24.0 upgrade notes cover :dataset', function (string $needle) {
+    // Mutations: drop any one addition or behaviour row.
+    expect(cliSubscriptionUpgradeSection())->toContain($needle);
+})->with([
+    'the codex-cli provider' => ['`codex-cli`'],
+    'the Codex adapter' => ['`CodexCliVendorAdapter`'],
+    'Claude subscription mode' => ['`subscription`'],
+    'request files' => ['`CliProcessRequest::$files`'],
+    'file tokens' => ['`{{file:NAME}}`'],
+    'the sign-in exception' => ['`CliAuthException`'],
+    'the plan-limit exception' => ['`PlanLimitException`'],
+    'native structured output' => ['`--json-schema`'],
+    'Codex stream completion' => ['`turn.completed`'],
+]);
+
+test('the provider docs say binary applies only to claude-cli and codex-cli reads no variable', function () {
+    $providers = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/PROVIDERS.md');
+
+    expect($providers)
+        ->toContain('`llama-cpp`, `claude-cli` and `codex-cli` read no variable.')
+        ->toContain('`binary` applies to `claude-cli` only');
+});

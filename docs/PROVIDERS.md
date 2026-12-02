@@ -635,6 +635,7 @@ Inject a `CliRuntimeInterface` into `ProviderFactory` and use a model string suc
 `claude-cli/sonnet` or `codex-cli/gpt-5.5`. The aliases are `claudecli` and `codexcli`.
 Set the boolean `subscription` to `true` in the Claude provider config to enable its subscription
 login. Claude defaults to API-key mode with `--bare`. Codex uses its CLI login for subscription runs.
+The provider config's `binary` applies to `claude-cli` only; `codex-cli` always runs `codex`.
 
 | Vendor | Subscription argv | Prompt |
 |---|---|---|
@@ -653,6 +654,9 @@ collecting or intermediating credentials.
 `files` map holds the contents under `schema.json`. The runtime writes the files into a fresh
 private directory, calls `resolvedArguments()` with that directory to replace each
 `{{file:<name>}}` token with its file path, and removes the files after the run.
+
+Codex accepts only strict schemas: every object needs `"additionalProperties": false`,
+or the turn fails with a 400 `invalid_json_schema`. Claude accepts either.
 
 Codex streams completed `agent_message` items from JSONL events. Each item carries whole text,
 and a runtime chunk can contain multiple items. The `turn.completed` event carries usage.
@@ -688,7 +692,7 @@ a set, non-empty variable wins over the config's `apiKey`:
 | `OLLAMA_HOST` | `ollama` | `OllamaProvider`, with the base URL `$OLLAMA_HOST/v1` in place of the config's `baseUrl` |
 
 Any other provider name builds an `OpenAICompatibleProvider` that reads `<NAME>_API_KEY` (the name
-upper-cased). `llama-cpp` and `claude-cli` read no variable.
+upper-cased). `llama-cpp`, `claude-cli` and `codex-cli` read no variable.
 
 ## Streaming Events
 

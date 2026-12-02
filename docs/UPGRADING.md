@@ -1,5 +1,29 @@
 # Upgrading
 
+## Upgrading to 0.24.0
+
+0.24.0 drives `claude` and `codex` on a user's subscription login. See
+[CLI subscription providers](PROVIDERS.md#cli-subscription-providers).
+
+### Added
+
+| Addition | What it does |
+|----------|--------------|
+| `codex-cli` provider (alias `codexcli`) and `CodexCliVendorAdapter` | Runs `codex exec --json --ephemeral --skip-git-repo-check -s read-only --ignore-user-config` through the host's `CliRuntimeInterface`. Streaming is per completed item. |
+| `subscription` option for `claude-cli` | A boolean `true` in the provider config (or `new ClaudeCliVendorAdapter(subscription: true)`) swaps `--bare` for `--setting-sources ""`, so the CLI uses its own login in its config directory. Any other value keeps `--bare`. |
+| `CliProcessRequest::$files` and `resolvedArguments()` | A trailing optional `array<string,string>` of file name to contents. Runtimes write the files into a fresh private directory and pass `resolvedArguments($dir)`, which replaces each `{{file:NAME}}` token with the file's path. |
+| `CliAuthException` | Thrown in subscription mode when the CLI is not signed in. Message: `<vendor> CLI is not signed in`. |
+| `PlanLimitException` | Thrown in subscription mode when the plan limit is reached. Message: `<vendor> plan limit reached`; `resetsAt()` gives a Unix timestamp when the CLI reports one. |
+
+### Behaviour changes
+
+| Change | Who is affected | What to do |
+|--------|-----------------|------------|
+| `CliProvider::structured()` passes the schema natively: `--json-schema` for Claude (read back from `structured_output`) and `--output-schema {{file:schema.json}}` for Codex. The best-effort decode stays as the fallback. | Custom `CliRuntimeInterface` implementations | Write `CliProcessRequest::$files` and run `resolvedArguments()` before spawning. Give Codex strict schemas (`"additionalProperties": false`). |
+| `CliProvider` streams through the Codex adapter report `Finish::$complete` from the `turn.completed` event, as Claude streams do from `result`. | Usage listeners and `Finish` consumers on `codex-cli` | None. |
+
+The default `claude-cli` argv (`--bare`, API key only) is unchanged.
+
 ## Upgrading to 0.23.0
 
 See [Stream completion](PROVIDERS.md#stream-completion) for each provider's end marker.
