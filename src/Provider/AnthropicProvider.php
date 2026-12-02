@@ -129,6 +129,7 @@ final class AnthropicProvider extends AbstractProvider implements StructuredStre
                 $result instanceof Response ? $result->model : ($data['model'] ?? null),
                 $result instanceof Response ? $result->usage : $this->usageForReport($data['usage'] ?? null),
                 $reason,
+                $result === null ? null : true,
             );
         }
     }
@@ -141,6 +142,7 @@ final class AnthropicProvider extends AbstractProvider implements StructuredStre
         mixed $model,
         ?Usage $usage,
         ProviderFinishReason $reason,
+        ?bool $complete,
     ): void {
         $durationMs = $this->elapsedMs($start);
         $failed = self::finishedFailed($reason);
@@ -156,6 +158,7 @@ final class AnthropicProvider extends AbstractProvider implements StructuredStre
             finishReason: $reason,
             durationMs: $durationMs,
             failed: $failed,
+            complete: $complete,
         ));
     }
 
@@ -220,13 +223,20 @@ final class AnthropicProvider extends AbstractProvider implements StructuredStre
         $operation = $this->usageOperation($options, 'stream');
         $payload = [...$this->buildPayload($messages, $tools, $options), 'stream' => true];
         $requestOptions = $this->requestLimits->apply(['headers' => $this->headers(), 'json' => $payload]);
-        $response = $responseId = $finish = null;
+        $response = $responseId = $finish = $parser = null;
         $usage = [];
         $start = $this->startClock();
 
         try {
             $response = $this->httpClient->request('POST', "{$this->baseUrl}/messages", $requestOptions);
-            foreach (self::cancelOnAbandon($response, $this->readStreamEvents($response, $usage, $responseId)) as $event) {
+            $parser = new SseStreamParser(
+                $this->httpClient,
+                $response,
+                SseStreamParser::DEFAULT_MAX_LINE_BYTES,
+                $this->requestLimits->tickInterval,
+                $this->requestLimits->idleTimeout,
+            );
+            foreach (self::cancelOnAbandon($response, $this->readStreamEvents($parser, $usage, $responseId)) as $event) {
                 if ($event instanceof Finish) {
                     $finish = $event;
                     break;
@@ -235,6 +245,12 @@ final class AnthropicProvider extends AbstractProvider implements StructuredStre
                 yield $event;
             }
         } finally {
+            if ($finish === null) {
+                foreach ($parser?->heldPayloads() ?? [] as $payload) {
+                    $usage = $this->mergeStreamUsage($usage, $payload);
+                }
+            }
+
             $this->reportMessageUsage(
                 $operation,
                 $start,
@@ -243,6 +259,7 @@ final class AnthropicProvider extends AbstractProvider implements StructuredStre
                 $finish?->model,
                 $finish === null ? $this->usageForReport($usage) : $finish->usage,
                 $finish->reason ?? ProviderFinishReason::Error,
+                $finish === null ? false : $finish->complete,
             );
         }
 
@@ -257,7 +274,7 @@ final class AnthropicProvider extends AbstractProvider implements StructuredStre
      * @param array<string, mixed> $usage
      * @return \Generator<int, StreamEvent, mixed, void>
      */
-    private function readStreamEvents(ResponseInterface $response, array &$usage, ?string &$responseId): \Generator
+    private function readStreamEvents(SseStreamParser $parser, array &$usage, ?string &$responseId): \Generator
     {
         // Anthropic's stream, by the `type` field of each data payload:
         //   message_start        → model, input and cache token usage
@@ -290,14 +307,6 @@ final class AnthropicProvider extends AbstractProvider implements StructuredStre
         $model = $this->model;
         $stopReason = null;
 
-        $parser = new SseStreamParser(
-            $this->httpClient,
-            $response,
-            SseStreamParser::DEFAULT_MAX_LINE_BYTES,
-            $this->requestLimits->tickInterval,
-            $this->requestLimits->idleTimeout,
-        );
-
         foreach ($parser->events() as $json) {
             if ($json instanceof Tick) {
                 yield $json;
@@ -311,7 +320,7 @@ final class AnthropicProvider extends AbstractProvider implements StructuredStre
                 if (!isset($blocks[$json['index'] ?? 0]) && count($blocks) >= RequestLimits::MAX_TOOL_CALLS_PER_RESPONSE) {
                     // Every block is kept until the message ends; past the ceiling, stop reading.
                     $this->logger?->debug('The response opened more than {max} content blocks; it is abandoned', ['max' => RequestLimits::MAX_TOOL_CALLS_PER_RESPONSE]);
-                    yield new Finish(ProviderFinishReason::Error, 'tool_call_overflow', $this->parseUsage($usage), $model);
+                    yield new Finish(ProviderFinishReason::Error, 'tool_call_overflow', $this->parseUsage($usage), $model, complete: false);
 
                     return;
                 }
@@ -376,10 +385,10 @@ final class AnthropicProvider extends AbstractProvider implements StructuredStre
                 $model = $json['message']['model'] ?? $model;
                 $id = $json['message']['id'] ?? null;
                 $responseId = is_string($id) ? $id : null;
-                $usage = $this->mergeUsage($usage, $json['message']['usage'] ?? []);
+                $usage = $this->mergeStreamUsage($usage, $json);
             } elseif ($eventType === 'message_delta') {
                 $stopReason = $json['delta']['stop_reason'] ?? $stopReason;
-                $usage = $this->mergeUsage($usage, $json['usage'] ?? []);
+                $usage = $this->mergeStreamUsage($usage, $json);
             } elseif ($eventType === 'message_stop') {
                 $reason = $stopReason === null ? ProviderFinishReason::Error : $this->mapStopReason($stopReason);
 
@@ -414,6 +423,7 @@ final class AnthropicProvider extends AbstractProvider implements StructuredStre
                     contentBlocks: $reason === ProviderFinishReason::Stop || $reason === ProviderFinishReason::ToolUse
                         ? $this->rebuildContentBlocks($blocks, $overCap)
                         : [],
+                    complete: true,
                 );
 
                 return;
@@ -426,7 +436,7 @@ final class AnthropicProvider extends AbstractProvider implements StructuredStre
         }
 
         // EOF before message_stop: the message is incomplete, whatever arrived.
-        yield new Finish(ProviderFinishReason::Error, rawReason: $stopReason ?? '', usage: $this->parseUsage($usage), model: $model);
+        yield new Finish(ProviderFinishReason::Error, rawReason: $stopReason ?? '', usage: $this->parseUsage($usage), model: $model, complete: false);
     }
 
     /**
@@ -460,16 +470,22 @@ final class AnthropicProvider extends AbstractProvider implements StructuredStre
     }
 
     /**
-     * Overlay the integer token counts of a later usage payload on an earlier one.
+     * Overlay the integer token counts from each usage event.
      * message_start carries input and cache counts; message_delta carries the
      * cumulative output count (and may repeat the others).
      *
      * @param array<string, mixed> $usage
-     * @param mixed $update
+     * @param array<array-key, mixed> $payload
      * @return array<string, mixed>
      */
-    private function mergeUsage(array $usage, mixed $update): array
+    private function mergeStreamUsage(array $usage, array $payload): array
     {
+        $update = match ($payload['type'] ?? null) {
+            'message_start' => $payload['message']['usage'] ?? null,
+            'message_delta' => $payload['usage'] ?? null,
+            default => null,
+        };
+
         if (!is_array($update)) {
             return $usage;
         }

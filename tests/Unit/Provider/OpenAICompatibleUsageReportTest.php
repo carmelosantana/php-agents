@@ -59,7 +59,7 @@ function chatCompletionsUsageResponse(
     return new MockResponse($suspend ? $chunks() : $body, ['response_headers' => ['x-request-id: req_2']]);
 }
 
-test('OpenAICompatibleUsageReport structured via response_format and via fallback report once as structured', function (string $schema, bool $native) {
+test('OpenAICompatibleUsageReport structured via response_format and via fallback report complete once as structured', function (string $schema, bool $native) {
     $listener = chatCompletionsUsageListener();
     $response = chatCompletionsUsageResponse();
     $client = new MockHttpClient($response);
@@ -82,7 +82,9 @@ test('OpenAICompatibleUsageReport structured via response_format and via fallbac
         ->and($report->model)->toBe('vendor-model')
         ->and($report->usage)->toEqual(new Usage(10, 5, 15, cacheReadTokens: 4, reasoningTokens: 2))
         ->and($report->finishReason)->toBe(ProviderFinishReason::Stop)
-        ->and($report->failed)->toBeFalse();
+        ->and($report->failed)->toBeFalse()
+        // Fails if successful blocking calls leave complete unset.
+        ->and($report->complete)->toBeTrue();
 })->with([
     'response_format' => ['{"type":"object"}', true],
     'fallback' => ['invalid JSON', false],
@@ -187,7 +189,7 @@ test('OpenAICompatibleUsageReport streams retain received usage and report by Fi
         ->and($report->failed)->toBe($abandon);
 })->with(['complete' => [false], 'abandoned' => [true]]);
 
-test('OpenAICompatibleUsageReport failed chat keeps response metadata and usage', function (bool $invalidContent) {
+test('OpenAICompatibleUsageReport chat keeps response metadata and usage and marks complete only when it returns', function (bool $invalidContent) {
     $listener = chatCompletionsUsageListener();
     $response = $invalidContent
         ? chatCompletionsUsageResponse(content: ['unexpected'])
@@ -209,5 +211,72 @@ test('OpenAICompatibleUsageReport failed chat keeps response metadata and usage'
         ->and($report->usage)->toEqual(new Usage(10, 5, 15, cacheReadTokens: 4, reasoningTokens: 2))
         ->and($report->model)->toBe('requested-model')
         ->and($report->finishReason)->toBe(ProviderFinishReason::Error)
-        ->and($report->failed)->toBeTrue();
+        ->and($report->failed)->toBeTrue()
+        // Fails if complete comes from the finish reason or is always true.
+        ->and($report->complete)->toBe($invalidContent ? null : true);
 })->with(['invalid content' => [true], 'error finish' => [false]]);
+
+test('OpenAICompatibleUsageReport chat reports complete on success', function () {
+    $listener = chatCompletionsUsageListener();
+    $provider = (new OpenAICompatibleProvider('requested-model', httpClient: new MockHttpClient(chatCompletionsUsageResponse())))
+        ->withUsageListener($listener);
+
+    $provider->chat([new UserMessage('Answer the question')]);
+
+    // Fails if the chat report leaves complete unset.
+    expect($listener->reports)->toHaveCount(1)
+        ->and($listener->reports[0]->complete)->toBeTrue();
+});
+
+test('OpenAICompatibleUsageReport reports the same complete as Finish', function (?string $finishReason, bool $done, ProviderFinishReason $reason) {
+    $listener = chatCompletionsUsageListener();
+    $body = $finishReason === null
+        ? ''
+        : 'data: ' . json_encode(['choices' => [['finish_reason' => $finishReason]]], JSON_THROW_ON_ERROR) . "\n\n";
+    $response = new MockResponse($body . ($done ? "data: [DONE]\n\n" : ''));
+    $provider = (new OpenAICompatibleProvider('requested-model', httpClient: new MockHttpClient($response)))
+        ->withUsageListener($listener);
+
+    $events = iterator_to_array($provider->streamEvents([new UserMessage('Answer the question')]), false);
+
+    // Fails if the report drops complete, assumes all streams are complete, or uses Finish's reason.
+    expect($events)->toHaveCount(1)
+        ->and($events[0])->toBeInstanceOf(Finish::class)
+        ->and($events[0]->reason)->toBe($reason)
+        ->and($events[0]->complete)->toBe($done)
+        ->and($listener->reports)->toHaveCount(1)
+        ->and($listener->reports[0]->complete)->toBe($events[0]->complete);
+})->with([
+    'stop then [DONE]' => ['stop', true, ProviderFinishReason::Stop],
+    'stop then EOF' => ['stop', false, ProviderFinishReason::Stop],
+    '[DONE] without a finish reason' => [null, true, ProviderFinishReason::Error],
+]);
+
+test('OpenAICompatibleUsageReport recovers the last held usage on abandon with complete false', function () {
+    $listener = chatCompletionsUsageListener();
+    $body = <<<'SSE'
+        data: {"choices":[{"delta":{"content":"yes"}}]}
+
+        data: {"choices":[],"usage":{"prompt_tokens":3,"completion_tokens":1,"total_tokens":4}}
+
+        data: {malformed}
+
+        data: {"choices":[],"usage":{"prompt_tokens":4,"completion_tokens":2,"total_tokens":6}}
+
+        data: {"choices":[],"usage":{"prompt_tokens":8,"completion_tokens":4,"total_tokens":12}}
+        SSE;
+
+    $provider = (new OpenAICompatibleProvider('requested-model', httpClient: new MockHttpClient(new MockResponse($body))))
+        ->withUsageListener($listener);
+
+    foreach ($provider->streamEvents([new UserMessage('Answer the question')]) as $event) {
+        expect($event)->toEqual(new TextDelta('yes'));
+        break;
+    }
+
+    // Fails if abandonment skips the held scan, takes the first usage or reads a partial line.
+    expect($listener->reports)->toHaveCount(1)
+        ->and($listener->reports[0]->usage)->toEqual(new Usage(4, 2, 6))
+        ->and($listener->reports[0]->complete)->toBeFalse()
+        ->and($listener->reports[0]->failed)->toBeTrue();
+});

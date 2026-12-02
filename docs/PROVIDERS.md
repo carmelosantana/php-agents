@@ -679,7 +679,7 @@ events from `CarmeloSantana\PHPAgents\Provider\Stream`:
 | `ToolInputDelta` | `index`, `id`, `delta` | A raw fragment of the call's argument JSON |
 | `ToolInputEnd` | `index`, `id`, `name`, `arguments`, `metadata` | The call's arguments are complete and decoded to a JSON object |
 | `Tick` | none | The stream has been silent for `RequestLimits::$tickInterval`, or (SSE providers) that long has passed since the last tick while data keeps arriving |
-| `Finish` | `reason`, `rawReason`, `usage`, `model`, `contentBlocks` | Exactly once, last, on every stream that does not throw |
+| `Finish` | `reason`, `rawReason`, `usage`, `model`, `contentBlocks`, `complete` | Exactly once, last, when the stream is consumed to its end without throwing |
 
 ```php
 use CarmeloSantana\PHPAgents\Provider\Stream\Finish;
@@ -790,6 +790,32 @@ and bidi characters into spaces and cuts them to 128 characters plus `…` (see 
 | `GeminiProvider` | The candidate's `finishReason`, or `promptFeedback.blockReason` for a blocked prompt |
 | `CliProvider` | `''` |
 
+### Stream completion
+
+`Finish::$complete` is a trailing optional `?bool` that defaults to `null`.
+
+- `true`: the provider's end marker was read.
+- `false`: the stream ended before it, through EOF, a throw, or the consumer abandoning the generator.
+- `null`: the source can't tell.
+
+| Provider or adapter | End marker |
+| --- | --- |
+| OpenAI-compatible and its subclasses | `data: [DONE]` |
+| Anthropic | `message_stop` |
+| OpenAI Responses | `response.completed`, `response.incomplete` or `response.failed` |
+| Gemini | A chunk carrying `finishReason` or `promptFeedback.blockReason`, followed by the end of the stream with no partial line held |
+| `CliProvider` | A Claude adapter `result` event and a clean exit |
+| `StreamsEventsFromResponses` | A `chat()` response it received whole |
+
+OpenAI-compatible streams wait for `[DONE]` before yielding a completed `Finish`. The last
+usage frame before `[DONE]` supplies the usage, including when it arrives after the finish
+reason. A `[DONE]` without a `finish_reason` still yields `Finish(Error)` with `complete: true`.
+
+`CliProvider` recognises the `result` event as an end marker only with `ClaudeCliVendorAdapter`.
+A clean stream through a custom streaming `CliVendorAdapterInterface` reports `complete: null`.
+When an adapter uses the blocking fallback for `streamEvents()`, the parsed result and a clean
+exit together give `complete: true`.
+
 ## Usage listener
 
 Usage listeners are available starting in 0.19.
@@ -837,13 +863,20 @@ request or CLI run. `operation` is `chat`, `stream` (for `stream()` and `streamE
 | `usage` | Normalised token counts, or `null` when unavailable |
 | `requestId`, `responseId` | Vendor request header ID and response body ID, each `null` when unavailable. Both are `null` for CLI runs. |
 | `finishReason`, `failed` | Normalised finish reason and whether the request failed |
+| `complete` | Matches `Finish::$complete` for a stream, or `false` if the stream ends without a `Finish`. For blocking `chat()` and `structured()`, `true` on success and `null` if they throw. |
 | `durationMs` | Elapsed milliseconds from the start of the request through parsing, failure or stream termination |
+
+Blocking `CliProvider::chat()` reports `complete: true` whenever it parses a result, even on
+a nonzero exit. A CLI stream requires a clean exit as well as the result to report `true`.
 
 Reports contain request metadata and token counts only. A report has `failed = true` when the
 request throws, ends with `ProviderFinishReason::Error`, or the stream is destroyed before
-`Finish`. A failed report includes any usage parsed before termination. Streaming `durationMs`
-includes the consumer's own pace between chunks and ends at `Finish`, an exception or generator
-destruction.
+`Finish`. A failed report includes any usage parsed before termination. When an SSE stream
+fails or is abandoned before `Finish`, the provider also scans the rest of the current chunk
+already in memory for exact usage. It skips malformed lines and the partial last line, and
+the last held usage frame wins. The scan never reads the network, yields events, or throws.
+Streaming `durationMs` includes the consumer's own pace between chunks and ends at `Finish`,
+an exception or generator destruction.
 
 Reporting covers model generation. Embeddings, model
 discovery, availability checks, Ollama model management, Gemini image downloads and MCP
@@ -861,7 +894,7 @@ arguments as `structured()`, a bare schema or a `{name, schema}` envelope, and y
 | `StructuredDelta` | `delta` | Each fragment of the JSON document; concatenated, they are the document |
 | `ReasoningDelta` | `delta` | Each reasoning fragment, where the provider sends reasoning |
 | `Tick` | none | As in `streamEvents()` |
-| `Finish` | `reason`, `rawReason`, `usage`, `model`, `contentBlocks` | Exactly once, last. `Stop` means the document is complete |
+| `Finish` | `reason`, `rawReason`, `usage`, `model`, `contentBlocks`, `complete` | Exactly once, last, when consumed to the end without throwing. `Stop` means the document is complete |
 
 Nothing validates the document against the schema: decode it and validate it before you use it.
 The OpenAI-compatible providers, `OpenAIResponsesProvider`, `AnthropicProvider` and

@@ -96,6 +96,7 @@ trait StreamsEventsFromResponses
             usage: $usage,
             model: $model,
             contentBlocks: $contentBlocks,
+            complete: true,
         );
     }
 

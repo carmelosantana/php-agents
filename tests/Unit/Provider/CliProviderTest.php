@@ -262,7 +262,7 @@ test('streamEvents yields a TextDelta per streamed fragment and one Finish with 
     expect($events)->toEqual([
         new TextDelta('Hel'),
         new TextDelta('lo'),
-        new Finish(ProviderFinishReason::Stop, '', new Usage(4, 2, 6), 'sonnet'),
+        new Finish(ProviderFinishReason::Stop, '', new Usage(4, 2, 6), 'sonnet', complete: true),
     ])->and(array_filter($events, static fn(object $event): bool => $event instanceof Tick))->toBe([]);
 });
 
@@ -278,7 +278,7 @@ test('streamEvents finishes with Error when the runtime reports a process error'
 
     expect($events)->toEqual([
         new TextDelta('Partial'),
-        new Finish(ProviderFinishReason::Error, '', null, 'sonnet'),
+        new Finish(ProviderFinishReason::Error, '', null, 'sonnet', complete: false),
     ]);
 });
 
@@ -330,7 +330,7 @@ test('streamEvents turns a non-streaming adapter response into deltas, whole-cal
         new ToolInputStart(0, 'call_7', 'lookup_weather'),
         new ToolInputDelta(0, 'call_7', '{"city":"Miami"}'),
         new ToolInputEnd(0, 'call_7', 'lookup_weather', ['city' => 'Miami']),
-        new Finish(ProviderFinishReason::ToolUse, '', new Usage(8, 3, 11), 'fake-model-1'),
+        new Finish(ProviderFinishReason::ToolUse, '', new Usage(8, 3, 11), 'fake-model-1', complete: true),
     ]);
 });
 
@@ -445,7 +445,7 @@ test('streamEvents drops a call over the tool-argument caps and finishes a tool 
         // The dropped call's arguments are checked before any delta, so only c2's is yielded.
         ->and(array_map(fn($e) => $e::class, array_slice($events, 0, 3)))->toBe([ToolInputStart::class, ToolInputStart::class, ToolInputDelta::class])
         ->and(array_values(array_filter($events, fn($e) => $e instanceof ToolInputDelta)))->toEqual([new ToolInputDelta(1, 'c2', '{}')])
-        ->and(end($events))->toEqual(new Finish(ProviderFinishReason::Error, '', null, 'fake-model-1'));
+        ->and(end($events))->toEqual(new Finish(ProviderFinishReason::Error, '', null, 'fake-model-1', complete: true));
 })->with(fn() => [
     'bytes' => [['q' => str_repeat('x', 40)], new RequestLimits(maxToolArgumentBytes: 32)],
     'depth' => [['q' => ['r' => [1]]], new RequestLimits(maxToolArgumentDepth: 2)],

@@ -78,7 +78,7 @@ function openAIFinishChunk(string $finishReason): array
     return ['model' => 'gpt-4o-2024', 'choices' => [['delta' => [], 'finish_reason' => $finishReason]]];
 }
 
-test('streamEvents yields text deltas then one Finish carrying the usage chunk', function () {
+test('streamEvents yields one complete Finish after the usage chunk and [DONE]', function () {
     $events = openAIStreamEvents([
         ['model' => 'gpt-4o-2024', 'choices' => [['delta' => ['content' => 'He'], 'finish_reason' => null]]],
         ['model' => 'gpt-4o-2024', 'choices' => [['delta' => ['content' => 'llo'], 'finish_reason' => null]]],
@@ -93,7 +93,9 @@ test('streamEvents yields text deltas then one Finish carrying the usage chunk',
         ->and($events[2]->rawReason)->toBe('stop')
         ->and($events[2]->model)->toBe('gpt-4o-2024')
         ->and($events[2]->contentBlocks)->toBe([])
-        ->and($events[2]->usage)->toEqual(new Usage(5, 2, 7));
+        ->and($events[2]->usage)->toEqual(new Usage(5, 2, 7))
+        // Fails if receiving usage ends the stream before reading [DONE].
+        ->and($events[2]->complete)->toBeTrue();
 });
 
 test('streamEvents yields ToolInputStart on the first fragment and ToolInputDelta with the id repeated', function () {
@@ -109,7 +111,7 @@ test('streamEvents yields ToolInputStart on the first fragment and ToolInputDelt
         new ToolInputDelta(0, 'c1', '{"a"'),
         new ToolInputDelta(0, 'c1', ':1}'),
         new ToolInputEnd(0, 'c1', 'x', ['a' => 1]),
-        new Finish(ProviderFinishReason::ToolUse, 'tool_calls', null, 'gpt-4o-2024'),
+        new Finish(ProviderFinishReason::ToolUse, 'tool_calls', null, 'gpt-4o-2024', complete: true),
     ]);
 });
 
@@ -131,7 +133,7 @@ test('streamEvents keeps two interleaved calls well formed and ends them in inde
         new ToolInputDelta(1, 'c2', ':2}'),
         new ToolInputEnd(0, 'c1', 'first', ['a' => 1]),
         new ToolInputEnd(1, 'c2', 'second', ['b' => 2]),
-        new Finish(ProviderFinishReason::ToolUse, 'tool_calls', null, 'gpt-4o-2024'),
+        new Finish(ProviderFinishReason::ToolUse, 'tool_calls', null, 'gpt-4o-2024', complete: true),
     ]);
 });
 
@@ -272,17 +274,19 @@ test('streamEvents yields nothing for a tool_calls fragment that arrives after f
         ->and($events[3]->reason)->toBe(ProviderFinishReason::ToolUse);
 });
 
-test('streamEvents finishes on the finish chunk when it carries usage itself', function () {
+test('streamEvents completes after a finish chunk that carries usage itself', function () {
     $events = openAIStreamEvents([
         ['choices' => [['delta' => ['content' => 'Hi'], 'finish_reason' => 'stop']], 'usage' => ['prompt_tokens' => 5, 'completion_tokens' => 2, 'total_tokens' => 7]],
     ]);
 
     expect(openAIEventClasses($events))->toBe([TextDelta::class, Finish::class])
         ->and($events[1]->reason)->toBe(ProviderFinishReason::Stop)
-        ->and($events[1]->usage)->toEqual(new Usage(5, 2, 7));
+        ->and($events[1]->usage)->toEqual(new Usage(5, 2, 7))
+        // Fails if inline usage ends the stream before reading [DONE].
+        ->and($events[1]->complete)->toBeTrue();
 });
 
-test('streamEvents finishes with null usage when no usage chunk arrives', function (bool $done) {
+test('streamEvents marks whether a stop without usage is complete', function (bool $done) {
     $events = openAIStreamEvents([
         ['choices' => [['delta' => ['content' => 'Hi'], 'finish_reason' => null]]],
         openAIFinishChunk('stop'),
@@ -290,8 +294,23 @@ test('streamEvents finishes with null usage when no usage chunk arrives', functi
 
     expect(openAIEventClasses($events))->toBe([TextDelta::class, Finish::class])
         ->and($events[1]->reason)->toBe(ProviderFinishReason::Stop)
-        ->and($events[1]->usage)->toBeNull();
+        ->and($events[1]->usage)->toBeNull()
+        // The [DONE] case kills skipping sawDone(), and EOF kills a constant true.
+        ->and($events[1]->complete)->toBe($done);
 })->with(['at [DONE]' => [true], 'at EOF' => [false]]);
+
+// Reading past [DONE] reaches the timeout chunk.
+test('streamEvents completes at [DONE] while the HTTP response is still open', function () {
+    $client = new MockHttpClient([new MockResponse([openAIEventsBody([openAIFinishChunk('stop')]), ''])]);
+    $provider = (new OpenAICompatibleProvider(model: 'gpt-4o', apiKey: 'key', httpClient: $client))
+        ->withRequestLimits(new RequestLimits(tickInterval: 0.0));
+
+    $events = iterator_to_array($provider->streamEvents([new UserMessage('hi')]), false);
+
+    expect($events)->toEqual([
+        new Finish(ProviderFinishReason::Stop, 'stop', null, 'gpt-4o-2024', complete: true),
+    ]);
+});
 
 test('streamEvents totals prompt and completion when the provider sends no total', function () {
     $events = openAIStreamEvents([
@@ -302,7 +321,7 @@ test('streamEvents totals prompt and completion when the provider sends no total
     expect($events[array_key_last($events)]->usage)->toEqual(new Usage(5, 2, 7));
 });
 
-test('streamEvents yields Finish(Error) when the stream ends without a finish_reason', function () {
+test('streamEvents is complete on [DONE] with Finish(Error) when there is no finish_reason', function () {
     $events = openAIStreamEvents([
         ['model' => 'gpt-4o-2024', 'choices' => [['delta' => ['content' => 'Half'], 'finish_reason' => null]]],
         openAIToolChunk([['index' => 0, 'id' => 'c1', 'function' => ['name' => 'x', 'arguments' => '{}']]]),
@@ -311,7 +330,9 @@ test('streamEvents yields Finish(Error) when the stream ends without a finish_re
     expect(openAIEventClasses($events))->toBe([TextDelta::class, ToolInputStart::class, ToolInputDelta::class, Finish::class])
         ->and($events[3]->reason)->toBe(ProviderFinishReason::Error)
         ->and($events[3]->rawReason)->toBe('')
-        ->and($events[3]->model)->toBe('gpt-4o-2024');
+        ->and($events[3]->model)->toBe('gpt-4o-2024')
+        // Fails if Error forces complete to false.
+        ->and($events[3]->complete)->toBeTrue();
 });
 
 test('streamEvents yields reasoning deltas from every reasoning field', function (string $field) {
@@ -323,7 +344,7 @@ test('streamEvents yields reasoning deltas from every reasoning field', function
     expect($events)->toEqual([
         new ReasoningDelta('thinking'),
         new TextDelta('Answer'),
-        new Finish(ProviderFinishReason::Stop, 'stop', null, 'gpt-4o'),
+        new Finish(ProviderFinishReason::Stop, 'stop', null, 'gpt-4o', complete: true),
     ]);
 })->with(['reasoning', 'reasoning_content', 'thinking']);
 
@@ -444,7 +465,7 @@ test('streamEvents throws on an in-band error frame before any finish, naming it
     ]))->toThrow(ProviderException::class, 'server_error: overloaded');
 });
 
-test('streamEvents reports a failed usage report for an in-band error frame', function () {
+test('streamEvents reports complete false and throws on an in-band error frame', function () {
     $client = new MockHttpClient([new MockResponse(openAIEventsBody([
         ['choices' => [['index' => 0, 'delta' => [], 'finish_reason' => 'stop']]],
         ['error' => ['message' => 'upstream died']],
@@ -460,13 +481,13 @@ test('streamEvents reports a failed usage report for an in-band error frame', fu
     };
     $provider = (new OpenAICompatibleProvider(model: 'gpt-4o', apiKey: 'key', httpClient: $client))->withUsageListener($listener);
 
-    try {
-        iterator_to_array($provider->streamEvents([new UserMessage('hi')]), false);
-    } catch (ProviderException) {
-    }
+    expect(fn() => iterator_to_array($provider->streamEvents([new UserMessage('hi')]), false))
+        ->toThrow(ProviderException::class, 'upstream died');
 
     // Fails if the error frame is skipped: the report then says Stop and not failed.
     expect($listener->reports)->toHaveCount(1)
         ->and($listener->reports[0]->failed)->toBeTrue()
-        ->and($listener->reports[0]->finishReason)->toBe(ProviderFinishReason::Error);
+        ->and($listener->reports[0]->finishReason)->toBe(ProviderFinishReason::Error)
+        // Fails if reporting after the throw leaves complete unset.
+        ->and($listener->reports[0]->complete)->toBeFalse();
 });

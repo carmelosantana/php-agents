@@ -22,6 +22,7 @@ test('CliProviderUsageReport reports once per run with null vendor IDs', functio
     expect($fixture->inferenceRequests)->toHaveCount(1)
         ->and($fixture->reports)->toHaveCount(1)
         ->and($fixture->reports[0]->operation)->toBe('chat')
+        ->and($fixture->reports[0]->complete)->toBeTrue()
         ->and($fixture->reports[0]->requestId)->toBeNull()
         ->and($fixture->reports[0]->responseId)->toBeNull()
         ->and($fixture->reports[0]->usage)->toEqual($response->usage);
@@ -54,7 +55,8 @@ test('CliProviderUsageReport reports a nonzero exit with parsed output as failed
         ->and($listener->reports[0]->failed)->toBeTrue()
         ->and($listener->reports[0]->finishReason)->toBe(ProviderFinishReason::Error)
         ->and($listener->reports[0]->model)->toBe('requested-model')
-        ->and($listener->reports[0]->usage)->toEqual($response->usage);
+        ->and($listener->reports[0]->usage)->toEqual($response->usage)
+        ->and($listener->reports[0]->complete)->toBeTrue();
 });
 
 test('CliProviderUsageReport logs only the class of a throwing listener', function () {
@@ -90,30 +92,51 @@ test('CliProviderUsageReport keeps usage parsed before the consumer abandons a s
     unset($events);
 
     expect($listener->reports)->toHaveCount(1)
+        ->and($listener->reports[0]->complete)->toBeFalse()
         ->and($listener->reports[0]->operation)->toBe('stream')
         ->and($listener->reports[0]->failed)->toBeTrue()
         ->and($listener->reports[0]->model)->toBe('requested-model')
         ->and($listener->reports[0]->usage)->toEqual(new Usage(12, 5, 17));
 });
 
-test('CliProviderUsageReport reports a stream by the time it yields Finish', function (array $chunks, bool $failed) {
+test('CliProviderUsageReport reports complete by the time it yields Finish', function (array $chunks, bool $failed, bool $complete) {
     $runtime = (new FakeCliRuntime())->withChunks($chunks);
     $listener = cliUsageReportCollector();
     $provider = (new CliProvider('requested-model', new ClaudeCliVendorAdapter(), $runtime))
         ->withUsageListener($listener);
 
     $events = $provider->streamEvents([]);
+    foreach ($events as $event) {
+        if ($event instanceof Finish) {
+            break;
+        }
+    }
+
+    // Fails if either completion field keeps its null default or ignores the result marker.
     expect($events->current())->toBeInstanceOf(Finish::class)
+        ->and($events->current()->complete)->toBe($complete)
         ->and($listener->reports)->toHaveCount(1)
+        ->and($listener->reports[0]->complete)->toBe($complete)
         ->and($listener->reports[0]->failed)->toBe($failed)
         ->and($listener->reports[0]->finishReason)->toBe($failed ? ProviderFinishReason::Error : ProviderFinishReason::Stop);
     unset($events);
 
     expect($listener->reports)->toHaveCount(1);
 })->with([
-    'normal exit' => [[new CliProcessChunk(isLast: true)], false],
-    'nonzero exit without an error string' => [[new CliProcessChunk(isLast: true, exitCode: 1)], true],
-    'missing final chunk' => [[], true],
+    'normal exit with result' => [[new CliProcessChunk(content: '{"type":"result","result":""}' . "\n", isLast: true)], false, true],
+    'normal exit without result' => [[new CliProcessChunk(isLast: true)], false, false],
+    'normal exit after assistant without result' => [[
+        new CliProcessChunk(content: '{"type":"assistant","message":{"content":[{"type":"text","text":"Partial result"}]}}' . "\n", isLast: true),
+    ], false, false],
+    'normal exit with a split result and no trailing newline' => [[
+        new CliProcessChunk(content: '{"type":"res'),
+        new CliProcessChunk(content: 'ult","result":""}', isLast: true),
+    ], false, true],
+    'process error' => [[new CliProcessChunk(isLast: true, error: 'process failed')], true, false],
+    'nonzero exit with result and without an error string' => [[
+        new CliProcessChunk(content: '{"type":"result","result":""}' . "\n", isLast: true, exitCode: 1),
+    ], true, false],
+    'missing final chunk' => [[], true, false],
 ]);
 
 function cliUsageReportCollector(): UsageListener

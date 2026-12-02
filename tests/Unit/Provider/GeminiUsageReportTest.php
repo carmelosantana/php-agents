@@ -7,6 +7,7 @@ use CarmeloSantana\PHPAgents\Enum\ProviderFinishReason;
 use CarmeloSantana\PHPAgents\Message\UserMessage;
 use CarmeloSantana\PHPAgents\Provider\GeminiProvider;
 use CarmeloSantana\PHPAgents\Provider\Response;
+use CarmeloSantana\PHPAgents\Provider\Stream\Finish;
 use CarmeloSantana\PHPAgents\Provider\Stream\TextDelta;
 use CarmeloSantana\PHPAgents\Provider\Usage;
 use CarmeloSantana\PHPAgents\Provider\UsageReport;
@@ -75,7 +76,8 @@ test('GeminiUsageReport all three structured exits report once as structured', f
     expect($report->operation)->toBe('structured')
         ->and($report->model)->toBe('vendor-model')
         ->and($report->finishReason)->toBe(ProviderFinishReason::Stop)
-        ->and($report->failed)->toBeFalse();
+        ->and($report->failed)->toBeFalse()
+        ->and($report->complete)->toBeTrue();
 })->with([
     'response schema' => ['{"type":"object"}', true],
     'invalid JSON' => ['invalid JSON', false],
@@ -105,12 +107,35 @@ test('GeminiUsageReport image download sends no report', function () {
     expect($listener->reports[0]->operation)->toBe('chat');
 });
 
-test('GeminiUsageReport abandoned streams retain usage already received', function () {
-    $chunk = [
-        ...GEMINI_USAGE_METADATA,
+test('GeminiUsageReport carries the completion value from Finish', function (string $tail, bool $complete) {
+    $body = 'data: {"candidates":[{"finishReason":"STOP"}]}' . "\n" . $tail;
+    $listener = geminiUsageListener();
+    $provider = (new GeminiProvider('requested-model', httpClient: new MockHttpClient(new MockResponse($body))))
+        ->withUsageListener($listener);
+
+    $stream = $provider->streamEvents([]);
+    // Fails if the report keeps its default or derives completion from the finish reason.
+    expect($stream->current())->toBeInstanceOf(Finish::class)
+        ->and($listener->reports)->toHaveCount(1)
+        ->and($listener->reports[0]->complete)->toBe($complete);
+})->with([
+    'line boundary' => ['', true],
+    'partial line' => ['data: {"usageMetadata":', false],
+]);
+
+test('GeminiUsageReport abandoned streams report complete false and recover the last held usage', function () {
+    $opening = [
+        'responseId' => 'gem_5',
+        'modelVersion' => 'vendor-model',
         'candidates' => [['content' => ['parts' => [['text' => 'yes']]]]],
     ];
-    $client = new MockHttpClient(new MockResponse('data: ' . json_encode($chunk, JSON_THROW_ON_ERROR) . "\n\n"));
+    $body = 'data: ' . json_encode($opening, JSON_THROW_ON_ERROR) . "\n"
+        . 'data: {"usageMetadata":{"promptTokenCount":1}}' . "\n"
+        . 'data: {malformed' . "\n"
+        . 'data: ' . json_encode(GEMINI_USAGE_METADATA, JSON_THROW_ON_ERROR) . "\n"
+        . 'data: ' . json_encode(['usageMetadata' => ['candidatesTokenCount' => PHP_INT_MAX, 'thoughtsTokenCount' => 1]], JSON_THROW_ON_ERROR) . "\n"
+        . 'data: {"usageMetadata":{"promptTokenCount":99}}';
+    $client = new MockHttpClient(new MockResponse($body));
     $listener = geminiUsageListener();
     $provider = (new GeminiProvider('requested-model', httpClient: $client))->withUsageListener($listener);
 
@@ -121,11 +146,13 @@ test('GeminiUsageReport abandoned streams retain usage already received', functi
 
     expect($listener->reports)->toHaveCount(1);
     $report = $listener->reports[0];
+    // Fails if recovery skips the held frames, keeps the first usage, or reads the partial line.
     expectGeminiUsageMetadata($report);
     expect($report->operation)->toBe('stream')
         ->and($report->model)->toBe('requested-model')
         ->and($report->finishReason)->toBe(ProviderFinishReason::Error)
-        ->and($report->failed)->toBeTrue();
+        ->and($report->failed)->toBeTrue()
+        ->and($report->complete)->toBeFalse();
 });
 
 test('GeminiUsageReport preserves the response parse error when usage is invalid', function () {

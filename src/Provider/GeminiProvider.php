@@ -26,7 +26,6 @@ use CarmeloSantana\PHPAgents\Schema\JsonSchemaRepair;
 use CarmeloSantana\PHPAgents\Tool\ToolCall;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
-use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
  * Native provider for Google Gemini models.
@@ -129,6 +128,7 @@ final class GeminiProvider extends AbstractProvider implements StructuredStreami
                 $data['modelVersion'] ?? null,
                 $result === null ? $this->usageAfterParseFailure($data) : $result->usage,
                 $result->finishReason ?? ProviderFinishReason::Error,
+                $result === null ? null : true,
             );
         }
     }
@@ -152,25 +152,47 @@ final class GeminiProvider extends AbstractProvider implements StructuredStreami
             'headers' => $this->headers(),
             'json' => $payload,
         ]);
-        $usage = $responseId = $modelVersion = null;
-        $finished = false;
+        $usage = $responseId = $modelVersion = $parser = $finish = null;
         $start = $this->startClock();
 
         try {
             $response = $this->httpClient->request('POST', "{$this->baseUrl}/models/{$this->model}:streamGenerateContent?alt=sse", $requestOptions);
-            $events = $this->readStreamEvents($response, $usage, $responseId, $modelVersion);
+            $parser = new SseStreamParser(
+                $this->httpClient,
+                $response,
+                SseStreamParser::DEFAULT_MAX_LINE_BYTES,
+                $this->requestLimits->tickInterval,
+                $this->requestLimits->idleTimeout,
+            );
+            $events = $this->readStreamEvents($parser, $usage, $responseId, $modelVersion);
             foreach (self::cancelOnAbandon($response, $events) as $event) {
                 if ($event instanceof Finish) {
-                    $finished = true;
-                    $this->reportGenerationUsage($operation, $start, $responseId, $modelVersion, $event->usage, $event->reason);
+                    $finish = $event;
+                    break;
                 }
 
                 yield $event;
             }
         } finally {
-            if (!$finished) {
-                $this->reportGenerationUsage($operation, $start, $responseId, $modelVersion, $usage, ProviderFinishReason::Error);
+            if ($finish === null) {
+                foreach ($parser?->heldPayloads() ?? [] as $heldPayload) {
+                    $usage = $this->usageAfterParseFailure($heldPayload) ?? $usage;
+                }
             }
+
+            $this->reportGenerationUsage(
+                $operation,
+                $start,
+                $responseId,
+                $modelVersion,
+                $finish === null ? $usage : $finish->usage,
+                $finish->reason ?? ProviderFinishReason::Error,
+                $finish === null ? false : $finish->complete,
+            );
+        }
+
+        if ($finish !== null) {
+            yield $finish;
         }
     }
 
@@ -181,6 +203,7 @@ final class GeminiProvider extends AbstractProvider implements StructuredStreami
         mixed $modelVersion,
         ?Usage $usage,
         ProviderFinishReason $reason,
+        ?bool $complete,
     ): void {
         $failed = self::finishedFailed($reason);
         $requestedModel = $this->getModel();
@@ -195,6 +218,7 @@ final class GeminiProvider extends AbstractProvider implements StructuredStreami
             finishReason: $reason,
             durationMs: $this->elapsedMs($start),
             failed: $failed,
+            complete: $complete,
         ));
     }
 
@@ -204,7 +228,7 @@ final class GeminiProvider extends AbstractProvider implements StructuredStreami
      * @return \Generator<int, StreamEvent, mixed, void>
      */
     private function readStreamEvents(
-        ResponseInterface $response,
+        SseStreamParser $parser,
         ?Usage &$usage,
         ?string &$responseId,
         ?string &$modelVersion,
@@ -224,13 +248,7 @@ final class GeminiProvider extends AbstractProvider implements StructuredStreami
         /** @var array{reason: ProviderFinishReason, raw: string}|null $finish */
         $finish = null;
 
-        $parser = new SseStreamParser(
-            $this->httpClient,
-            $response,
-            SseStreamParser::DEFAULT_MAX_LINE_BYTES,
-            $this->requestLimits->tickInterval,
-            $this->requestLimits->idleTimeout,
-        );
+        $sawEndMarker = false;
 
         foreach ($parser->events() as $json) {
             if ($json instanceof Tick) {
@@ -246,12 +264,15 @@ final class GeminiProvider extends AbstractProvider implements StructuredStreami
                 $modelVersion = $json['modelVersion'];
             }
             $usage = $this->parseUsage($json) ?? $usage;
+            $candidate = $json['candidates'][0] ?? [];
+            $rawFinish = $candidate['finishReason'] ?? null;
+            $blockReason = $json['promptFeedback']['blockReason'] ?? null;
+            $sawEndMarker = $sawEndMarker || is_string($rawFinish) || $blockReason !== null;
 
             if ($finish !== null) {
                 continue;
             }
 
-            $candidate = $json['candidates'][0] ?? [];
             $parts = $candidate['content']['parts'] ?? [];
             $reason = $this->finishReasonOf($json);
             $dropsToolCalls = $this->dropsToolCalls($reason);
@@ -297,8 +318,6 @@ final class GeminiProvider extends AbstractProvider implements StructuredStreami
                 }
             }
 
-            $rawFinish = $candidate['finishReason'] ?? null;
-            $blockReason = $json['promptFeedback']['blockReason'] ?? null;
             if ($rawFinish === null && $blockReason === null) {
                 continue;
             }
@@ -318,8 +337,8 @@ final class GeminiProvider extends AbstractProvider implements StructuredStreami
         }
 
         yield $finish === null
-            ? new Finish(ProviderFinishReason::Error, usage: $usage, model: $this->model)
-            : new Finish($finish['reason'], $finish['raw'], $usage, $this->model);
+            ? new Finish(ProviderFinishReason::Error, usage: $usage, model: $this->model, complete: false)
+            : new Finish($finish['reason'], $finish['raw'], $usage, $this->model, complete: $sawEndMarker && $parser->endedCleanly());
     }
 
     public function structured(array $messages, string $schema, array $options = []): mixed
