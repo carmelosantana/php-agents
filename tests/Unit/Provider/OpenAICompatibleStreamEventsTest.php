@@ -299,6 +299,19 @@ test('streamEvents marks whether a stop without usage is complete', function (bo
         ->and($events[1]->complete)->toBe($done);
 })->with(['at [DONE]' => [true], 'at EOF' => [false]]);
 
+// Reading past [DONE] reaches the timeout chunk.
+test('streamEvents completes at [DONE] while the HTTP response is still open', function () {
+    $client = new MockHttpClient([new MockResponse([openAIEventsBody([openAIFinishChunk('stop')]), ''])]);
+    $provider = (new OpenAICompatibleProvider(model: 'gpt-4o', apiKey: 'key', httpClient: $client))
+        ->withRequestLimits(new RequestLimits(tickInterval: 0.0));
+
+    $events = iterator_to_array($provider->streamEvents([new UserMessage('hi')]), false);
+
+    expect($events)->toEqual([
+        new Finish(ProviderFinishReason::Stop, 'stop', null, 'gpt-4o-2024', complete: true),
+    ]);
+});
+
 test('streamEvents totals prompt and completion when the provider sends no total', function () {
     $events = openAIStreamEvents([
         openAIFinishChunk('stop'),

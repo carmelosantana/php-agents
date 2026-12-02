@@ -76,7 +76,7 @@ final class SseStreamParser
      * Handles:
      * - Line buffering across HTTP chunk boundaries
      * - Skipping non-data lines (event:, id:, retry:, comments)
-     * - Skipping the `[DONE]` sentinel
+     * - Ending iteration at the `[DONE]` sentinel
      * - JSON decode errors (silently skipped)
      *
      * Checks the status on the first chunk that is not a timeout, whether or not
@@ -125,6 +125,10 @@ final class SseStreamParser
                     yield $event;
                 }
                 $this->heldChunk = null;
+
+                if ($this->sawDone) {
+                    break 2;
+                }
 
                 if ($this->tickDue()) {
                     yield new Tick();
@@ -202,7 +206,7 @@ final class SseStreamParser
         $scanned = 0;
 
         while ($offset < $length) {
-            // Skipped lines (comments, blanks, [DONE], malformed JSON) yield nothing, so a large
+            // Skipped lines (comments, blanks, malformed JSON) yield nothing, so a large
             // chunk of them gets a Tick every so often too.
             if (++$scanned % self::LINES_PER_TICK_CHECK === 0 && $this->tickDue()) {
                 yield new Tick();
@@ -227,9 +231,11 @@ final class SseStreamParser
                 $payload = substr($line, 6);
                 if ($payload === '[DONE]') {
                     $this->sawDone = true;
-                } else {
-                    $json = json_decode($payload, true);
+                    $this->lineBuffer = '';
+
+                    return;
                 }
+                $json = json_decode($payload, true);
             }
 
             // A consumer stopping on this Tick can still recover the payload about to be yielded.

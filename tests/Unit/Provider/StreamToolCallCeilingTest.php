@@ -94,6 +94,11 @@ test('a provider stops at the tool-call ceiling and finishes Error, keeping its 
         ->and($finish?->rawReason)->toBe('tool_call_overflow')
         ->and($events)->toBeLessThan(RequestLimits::MAX_TOOL_CALLS_PER_RESPONSE + 10)
         ->and($memoryGrowth)->toBeLessThan(2_000_000);
+
+    if ($class === OpenAICompatibleProvider::class) {
+        // A constant complete: true would mark overflow as a provider-confirmed end.
+        expect($finish?->complete)->toBeFalse();
+    }
 })->with($ceilingProviders);
 
 test('an agent run over a response past the tool-call ceiling ends cleanly as Error without running a tool', function (string $class) {

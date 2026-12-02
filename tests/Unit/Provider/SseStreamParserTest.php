@@ -66,15 +66,19 @@ test('handles line split across chunk boundaries', function () {
         ->and($events[0]['content'])->toBe('split');
 });
 
-test('skips [DONE] sentinel', function () {
+// Continuing to parse the chunk after [DONE] yields the second payload.
+test('stops at [DONE] without yielding later lines in the same chunk', function () {
     $parser = makeParser([
-        "data: {\"id\":\"1\"}\n\ndata: [DONE]\n\n",
+        "data: {\"id\":\"1\"}\n\ndata: [DO",
+        "NE]\r\ndata: {\"id\":\"2\"}\ndata: {",
     ]);
 
     $events = iterator_to_array($parser->events());
 
     expect($events)->toHaveCount(1)
-        ->and($events[0]['id'])->toBe('1');
+        ->and($events[0]['id'])->toBe('1')
+        ->and($parser->sawDone())->toBeTrue()
+        ->and($parser->endedCleanly())->toBeTrue();
 });
 
 // Killed by never setting the marker or treating ordinary EOF as [DONE].
@@ -578,9 +582,9 @@ test('a steady stream still yields a tick at least every tick interval', functio
 });
 
 test('one huge chunk of skipped lines still yields ticks while it is scanned', function () {
-    // Comments, blank lines, [DONE] and malformed JSON yield nothing; scanning 2.4 million of
+    // Comments, blank lines and malformed JSON yield nothing; scanning 2.4 million of
     // them takes far longer than the 5 ms interval, so ticks must come from inside the chunk.
-    $skipped = str_repeat(": keep-alive\n\ndata: [DONE]\ndata: {oops\n", 600_000);
+    $skipped = str_repeat(": keep-alive\n\nevent: message\ndata: {oops\n", 600_000);
     $client = new ScriptedStreamClient([[new FirstChunk(), new DataChunk(0, $skipped . "data: {\"n\":1}\n\n"), new LastChunk()]]);
     $parser = new SseStreamParser($client, $client->response, SseStreamParser::DEFAULT_MAX_LINE_BYTES, 0.005, 5.0);
 
