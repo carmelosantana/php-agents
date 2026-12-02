@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use CarmeloSantana\PHPAgents\Contract\BatchToolExecutorInterface;
 use CarmeloSantana\PHPAgents\Contract\ToolExecutorInterface;
-use CarmeloSantana\PHPAgents\Tool\ToolResult;
 
 test('BatchToolExecutorInterface is an interface', function () {
     $reflection = new ReflectionClass(BatchToolExecutorInterface::class);

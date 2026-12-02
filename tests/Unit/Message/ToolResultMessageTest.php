@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use CarmeloSantana\PHPAgents\Enum\Role;
-use CarmeloSantana\PHPAgents\Tool\ToolResult;
 use CarmeloSantana\PHPAgents\Message\ToolResultMessage;
+use CarmeloSantana\PHPAgents\Tool\ToolResult;
 
 test('tool result message exposes wrapped result while preserving string wire format', function () {
     $result = ToolResult::json(['ok' => true], ['source' => 'test'])->withCallId('call_789');

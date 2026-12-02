@@ -6,9 +6,7 @@ namespace CarmeloSantana\PHPAgents\Provider;
 
 use CarmeloSantana\PHPAgents\Contract\CliRuntimeInterface;
 use CarmeloSantana\PHPAgents\Contract\CliVendorAdapterInterface;
-use CarmeloSantana\PHPAgents\Contract\MessageInterface;
 use CarmeloSantana\PHPAgents\Contract\ProviderInterface;
-use CarmeloSantana\PHPAgents\Contract\ToolInterface;
 use CarmeloSantana\PHPAgents\Contract\UsageListener;
 use CarmeloSantana\PHPAgents\Contract\UsageReporting;
 use CarmeloSantana\PHPAgents\Enum\ProviderFinishReason;

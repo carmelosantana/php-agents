@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use CarmeloSantana\PHPAgents\Agent\AbstractAgent;
-use CarmeloSantana\PHPAgents\Agent\Output;
 use CarmeloSantana\PHPAgents\Agent\Event\ToolInputDiscarded;
+use CarmeloSantana\PHPAgents\Agent\Output;
 use CarmeloSantana\PHPAgents\Agent\RunLimits;
 use CarmeloSantana\PHPAgents\Config\ModelDefinition;
 use CarmeloSantana\PHPAgents\Contract\ProviderInterface;

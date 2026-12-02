@@ -2,11 +2,14 @@
 # ci-test.sh
 #
 # Mirrors the GitHub Actions CI pipeline locally.
-# Runs Pest tests and PHPStan static analysis in sequence.
+# Runs Pest tests, the php-cs-fixer style check and PHPStan static analysis in sequence.
 #
 # Usage:
-#   ./scripts/ci-test.sh              # Run tests + PHPStan
+#   ./scripts/ci-test.sh              # Run tests + style + PHPStan
 #   ./scripts/ci-test.sh --install    # Install deps first, then run checks
+#
+# Installs dependencies automatically when vendor/ is missing (a fresh worktree).
+# Every run except --help ends with Pest's "Tests:" summary line (when tests ran) and EXIT=<code>.
 
 set -euo pipefail
 
@@ -30,6 +33,26 @@ info()  { echo -e "${BLUE}[CI]${NC} $*"; }
 ok()    { echo -e "${GREEN}[OK]${NC} $*"; }
 fail()  { echo -e "${RED}[FAIL]${NC} $*"; }
 warn()  { echo -e "${YELLOW}[WARN]${NC} $*"; }
+
+# ---------------------------------------------------------------------------
+# Summary: print Pest's "Tests:" line, then EXIT=<code>, on every exit path
+# ---------------------------------------------------------------------------
+TEST_OUTPUT="$(mktemp)"
+
+finish() {
+    local code=$?
+    trap - EXIT
+    local summary
+    summary="$(sed -E 's/\x1b\[[0-9;]*m//g' "$TEST_OUTPUT" 2>/dev/null | grep -E '^\s*Tests:' | tail -n 1 || true)"
+    rm -f "$TEST_OUTPUT"
+    echo ""
+    if [[ -n "$summary" ]]; then
+        echo "$summary"
+    fi
+    echo "EXIT=$code"
+    exit "$code"
+}
+trap finish EXIT
 
 # ---------------------------------------------------------------------------
 # Preflight checks
@@ -78,8 +101,13 @@ main() {
                 echo "Options:"
                 echo "  --install    Run composer install before tests"
                 echo ""
+                echo "composer install also runs automatically when vendor/ is missing."
+                echo "Every run except --help ends with the Pest 'Tests:' summary line and EXIT=<code>."
+                echo ""
                 echo "Mirrors the GitHub Actions CI pipeline locally."
-                echo "Runs: composer test, composer analyse"
+                echo "Runs: composer test, composer lint, composer analyse"
+                trap - EXIT
+                rm -f "$TEST_OUTPUT"
                 exit 0
                 ;;
             *)
@@ -101,17 +129,29 @@ main() {
         composer install --prefer-dist --no-progress --no-interaction
         ok "Dependencies installed"
     elif [[ ! -d "$PROJECT_ROOT/vendor" ]]; then
-        warn "vendor/ not found — run with --install or run 'composer install' first"
-        exit 1
+        echo ""
+        info "vendor/ not found — installing dependencies..."
+        composer install --prefer-dist --no-progress --no-interaction
+        ok "Dependencies installed"
     fi
 
     # Run tests
     echo ""
     info "Running tests (Pest)..."
-    if composer test; then
+    if composer test 2>&1 | tee "$TEST_OUTPUT"; then
         ok "Tests passed"
     else
         fail "Tests failed"
+        exit 1
+    fi
+
+    # Check style
+    echo ""
+    info "Checking style (php-cs-fixer)..."
+    if composer lint; then
+        ok "Style check passed"
+    else
+        fail "Style check failed (run: composer lint:fix)"
         exit 1
     fi
 

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use CarmeloSantana\PHPAgents\VectorStore\InMemoryVectorStore;
-use CarmeloSantana\PHPAgents\Memory\Document;
 use CarmeloSantana\PHPAgents\Exception\DocumentException;
+use CarmeloSantana\PHPAgents\Memory\Document;
+use CarmeloSantana\PHPAgents\VectorStore\InMemoryVectorStore;
 
 test('addDocument throws when document has no embedding', function () {
     $store = new InMemoryVectorStore();

@@ -21,7 +21,8 @@
     },
     "require-dev": {
         "pestphp/pest": "^4.0",
-        "phpstan/phpstan": "^2.0"
+        "php-cs-fixer/shim": "^3.95.32",
+        "phpstan/phpstan": "^2.1.31"
     },
     "autoload": {
         "psr-4": {
@@ -43,7 +44,9 @@
     },
     "scripts": {
         "test": "pest",
-        "analyse": "phpstan analyse --memory-limit=512M"
+        "analyse": "phpstan analyse --memory-limit=512M",
+        "lint": "php-cs-fixer check --diff",
+        "lint:fix": "php-cs-fixer fix"
     },
     "minimum-stability": "stable",
     "prefer-stable": true,

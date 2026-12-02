@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace CarmeloSantana\PHPAgents\Context;
 
 use CarmeloSantana\PHPAgents\Contract\TokenCounterInterface;
-use CarmeloSantana\PHPAgents\Contract\MessageInterface;
 use CarmeloSantana\PHPAgents\Contract\ToolInterface;
 
 final class HeuristicCounter implements TokenCounterInterface

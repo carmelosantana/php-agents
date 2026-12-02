@@ -14,10 +14,11 @@ decision for the maintainer, not a refactor.
 | --- | --- |
 | Install | `composer install` |
 | Tests (Pest) | `composer test` |
+| Style check (php-cs-fixer) | `composer lint` (fix: `composer lint:fix`) |
 | Static analysis (PHPStan) | `composer analyse` |
-| Both, as CI runs them | `./scripts/ci-test.sh` |
+| All three, as CI runs them (installs `vendor/` in a fresh worktree) | `./scripts/ci-test.sh` |
 
-Both must pass before every commit.
+All three (`composer test`, `composer lint`, `composer analyse`) must pass before every commit.
 
 ## Rules
 
@@ -26,6 +27,13 @@ Both must pass before every commit.
 - Public API changes are additive: new parameters are trailing and optional, interfaces are not
   widened or narrowed (consumers implement `ProviderInterface` and extend `AbstractAgent`).
   Ask before any breaking change.
+- Removing a public class, method or constant needs it listed under `### Deprecated` in
+  `docs/UPGRADING.md` in a released version first (a deprecation notice); a removal that wasn't
+  goes to the maintainer before commit.
+- Removing a public class also updates `tests/Unit/Docs/` and `RawSchemaCorpusTest` where they
+  name it.
+- `structured()` may return a decoded document or a JSON string; compare results through
+  `StructuredOutput::decode()`.
 - Docs that show API calls are pinned by tests in `tests/Unit/Docs/`; update both together.
 - Comments state what the code does now, never a rejected alternative.
 - Decisions that shape the API go in `docs/adr/` as an ADR. Do not commit plans, specs, work
