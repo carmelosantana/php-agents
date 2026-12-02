@@ -1,5 +1,22 @@
 # Upgrading
 
+## Upgrading to 0.23.0
+
+See [Stream completion](PROVIDERS.md#stream-completion) for each provider's end marker.
+
+### Added
+
+| Addition | What it does |
+|----------|--------------|
+| `Finish::$complete` and `UsageReport::$complete` | Record whether the provider's end marker was read. Both are trailing optional `?bool` constructor parameters that default to `null`. |
+
+### Behaviour changes
+
+| Change | Who is affected | What to do |
+|--------|-----------------|------------|
+| When a consumer abandons an SSE stream, the usage listener can report exact usage from bytes already held by the parser. The same recovery runs when a stream throws before `Finish`. | Usage listeners tracking interrupted requests | Use the reported token counts when available. `complete` is `false` when the stream ends without a `Finish`. |
+| OpenAI-compatible streams finish on `[DONE]` instead of the first usage chunk after the finish reason. A later usage frame before `[DONE]` takes precedence. | Consumers of OpenAI-compatible streams | Read the final usage from `Finish`. Check `complete` to distinguish `[DONE]` from EOF. |
+
 ## Upgrading to 0.22.1
 
 0.22.1 makes OpenAI-compatible streams fail on an in-band error frame.

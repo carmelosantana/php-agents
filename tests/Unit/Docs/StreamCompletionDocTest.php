@@ -2,7 +2,13 @@
 
 declare(strict_types=1);
 
-test('ADR 0008 is indexed and records the meaning of stream completion', function () {
+$completionMeaning = <<<'MARKDOWN'
+    - `true`: the provider's end marker was read.
+    - `false`: the stream ended before it, through EOF, a throw, or the consumer abandoning the generator.
+    - `null`: the source can't tell.
+    MARKDOWN;
+
+test('ADR 0008 is indexed and records the meaning of stream completion', function () use ($completionMeaning) {
     $directory = dirname(__DIR__, 3) . '/docs/adr';
     $adrPath = $directory . '/0008-stream-completion.md';
 
@@ -11,9 +17,43 @@ test('ADR 0008 is indexed and records the meaning of stream completion', functio
     expect((string) file_get_contents($directory . '/README.md'))->toContain('](0008-stream-completion.md)');
     expect((string) file_get_contents($adrPath))
         ->toContain("- Status: accepted (v0.23.0, 2026-12)\n")
-        ->toContain(<<<'MARKDOWN'
-            - `true`: the provider's end marker was read.
-            - `false`: the stream ended before it, through EOF, a throw, or the consumer abandoning the generator.
-            - `null`: the source can't tell.
-            MARKDOWN);
+        ->toContain($completionMeaning);
+});
+
+test('the Streaming Events section defines completion and lists each end marker', function () use ($completionMeaning) {
+    $docs = dirname(__DIR__, 3) . '/docs';
+    $providers = (string) file_get_contents($docs . '/PROVIDERS.md');
+    $adr = (string) file_get_contents($docs . '/adr/0008-stream-completion.md');
+    $endMarkers = <<<'MARKDOWN'
+        | OpenAI-compatible and its subclasses | `data: [DONE]` |
+        | Anthropic | `message_stop` |
+        | OpenAI Responses | `response.completed`, `response.incomplete` or `response.failed` |
+        | Gemini | A chunk carrying `finishReason` or `promptFeedback.blockReason`, followed by the end of the stream with no partial line held |
+        | `CliProvider` | A Claude adapter `result` event and a clean exit |
+        | `StreamsEventsFromResponses` | A `chat()` response it received whole |
+        MARKDOWN;
+
+    // Mutations: remove a completion value or end-marker row, or omit blocked prompts from the ADR.
+    expect(preg_match('/^## Streaming Events\n(.*?)(?=^## |\z)/ms', $providers, $section))->toBe(1);
+    expect($section[1])->toContain($completionMeaning, $endMarkers);
+    expect($adr)->toContain('| Gemini | A chunk carrying `finishReason` or `promptFeedback.blockReason`, followed by the end of the stream with no partial line held |');
+});
+
+test('the Usage listener section lists complete as a report field', function () {
+    $providers = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/PROVIDERS.md');
+
+    // Mutation: remove the complete field from the usage listener table.
+    expect(preg_match('/^## Usage listener\n(.*?)(?=^## |\z)/ms', $providers, $section))->toBe(1);
+    expect($section[1])->toContain('| `complete` |');
+});
+
+test('the 0.23.0 upgrade notes cover completion fields and usage recovery', function () {
+    $upgrading = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/UPGRADING.md');
+
+    // Mutations: remove the 0.23.0 section, either field from Added, or the held-bytes behaviour row.
+    expect(preg_match('/^## Upgrading to 0\.23\.0\n(.*?)(?=^## |\z)/ms', $upgrading, $section))->toBe(1);
+    expect(preg_match('/^### Added\n(.*?)(?=^### |\z)/ms', $section[1], $added))->toBe(1);
+    expect($added[1])->toContain('| `Finish::$complete` and `UsageReport::$complete` |');
+    expect(preg_match('/^### Behaviour changes\n(.*?)(?=^### |\z)/ms', $section[1], $behaviour))->toBe(1);
+    expect($behaviour[1])->toContain('| When a consumer abandons an SSE stream, the usage listener can report exact usage from bytes already held by the parser.');
 });

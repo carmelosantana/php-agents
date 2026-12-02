@@ -22,7 +22,7 @@ For a stream, `complete` has these meanings.
 | OpenAI-compatible and its subclasses | `data: [DONE]` |
 | Anthropic | `message_stop` |
 | OpenAI Responses | `response.completed`, `response.incomplete` or `response.failed` |
-| Gemini | A chunk carrying `finishReason`, followed by the end of the stream with no partial line held |
+| Gemini | A chunk carrying `finishReason` or `promptFeedback.blockReason`, followed by the end of the stream with no partial line held |
 | `CliProvider` | A run that returns a result |
 | `StreamsEventsFromResponses` | A `chat()` response it received whole |
 
