@@ -1,0 +1,471 @@
+{
+    "format": "php-agents-bench/1",
+    "name": "openai-chat.agent_tools",
+    "protocol": "openai-chat",
+    "meta": {
+        "source": "recorded",
+        "model": "qwen3.5:9b",
+        "recorded_at": "2026-12-08T10:14:01+00:00",
+        "mode": "agent",
+        "instructions": "You are a concise technical assistant. Use the tools when they help.",
+        "input": "Look up the weather in Paris and in Tokyo with get_weather, then add the two temp_c values with the add tool, and report the sum in one sentence."
+    },
+    "exchanges": [
+        {
+            "request": {
+                "method": "POST",
+                "path": "/v1/chat/completions",
+                "body": {
+                    "model": "qwen3.5:9b",
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "# IDENTITY AND PURPOSE\n\nYou are a concise technical assistant. Use the tools when they help.\n\n---\n\n# ITERATION BUDGET\n\nYou have **25 iterations** to complete this task. Each iteration is one round-trip with the provider — you send a message, receive a response, and optionally execute tool calls. When all iterations are consumed, execution stops.\n\n**Manage your budget wisely:**\n- Batch multiple independent tool calls in a single iteration when possible.\n- Prioritize the most impactful actions early.\n- If you are running low on iterations, summarize your progress and prepare questions or next steps for the user so work can continue in the next turn."
+                        },
+                        {
+                            "role": "user",
+                            "content": "Look up the weather in Paris and in Tokyo with get_weather, then add the two temp_c values with the add tool, and report the sum in one sentence."
+                        }
+                    ],
+                    "stream": true,
+                    "stream_options": {
+                        "include_usage": true
+                    },
+                    "tools": [
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": "add",
+                                "description": "Add two numbers and return the sum.",
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {
+                                        "a": {
+                                            "type": "number",
+                                            "description": "First number"
+                                        },
+                                        "b": {
+                                            "type": "number",
+                                            "description": "Second number"
+                                        }
+                                    },
+                                    "additionalProperties": false,
+                                    "required": [
+                                        "a",
+                                        "b"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": "get_weather",
+                                "description": "Current weather for a city, as JSON.",
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {
+                                        "city": {
+                                            "type": "string",
+                                            "description": "City name"
+                                        }
+                                    },
+                                    "additionalProperties": false,
+                                    "required": [
+                                        "city"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": "search_docs",
+                                "description": "Search the documentation and return matching passages.",
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {
+                                        "query": {
+                                            "type": "string",
+                                            "description": "Search query"
+                                        },
+                                        "limit": {
+                                            "type": "number",
+                                            "description": "Maximum passages"
+                                        }
+                                    },
+                                    "additionalProperties": false,
+                                    "required": [
+                                        "query"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": "done",
+                                "description": "Present your final response to the user after using tools. Pass your completed answer in the \"response\" parameter. Only needed after tool use — for simple conversation, respond with text directly.",
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {
+                                        "response": {
+                                            "type": "string",
+                                            "description": "Your final response to the user's request."
+                                        }
+                                    },
+                                    "additionalProperties": false,
+                                    "required": [
+                                        "response"
+                                    ]
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            "response": {
+                "status": 200,
+                "content_type": "text/event-stream",
+                "body": "data: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning\":\"The\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" user\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" wants\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" me\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" to\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\":\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"\\n1\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\".\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" Get\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" weather\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" for\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" Paris\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" using\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" get\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"_weather\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"\\n2\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\".\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" Get\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" weather\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" for\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" Tokyo\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" using\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" get\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"_weather\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"\\n3\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\".\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" Add\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" the\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" two\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" temperature\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" values\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" using\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" add\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"\\n4\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\".\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" Report\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" the\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" sum\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" in\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" one\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" sentence\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"\\n\\nLet\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" me\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" start\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" by\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" calling\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" get\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"_weather\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" for\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" both\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" cities\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\".\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" I\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"'ll\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" make\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" these\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" calls\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" in\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" parallel\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" since\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" they\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"'re\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" independent\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\".\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"tool_calls\":[{\"id\":\"call_p0ewhq2r\",\"index\":0,\"type\":\"function\",\"function\":{\"name\":\"get_weather\",\"arguments\":\"{\\\"city\\\":\\\"Paris\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"tool_calls\":[{\"id\":\"call_t3tfjg3q\",\"index\":1,\"type\":\"function\",\"function\":{\"name\":\"get_weather\",\"arguments\":\"{\\\"city\\\":\\\"Tokyo\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-7RWJF2FU2N6YUYHO6M2GJUHUWK\",\"object\":\"chat.completion.chunk\",\"created\":1796724838,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[],\"usage\":{\"prompt_tokens\":733,\"prompt_tokens_details\":{\"cached_tokens\":0},\"completion_tokens\":125,\"total_tokens\":858},\"timings\":{\"prompt_n\":733,\"prompt_ms\":190,\"prompt_per_token_ms\":0.2592087312414734,\"prompt_per_second\":3857.8947368421054,\"predicted_n\":125,\"predicted_ms\":1196,\"predicted_per_token_ms\":9.568,\"predicted_per_second\":104.51505016722408}}\n\ndata: [DONE]\n\n"
+            }
+        },
+        {
+            "request": {
+                "method": "POST",
+                "path": "/v1/chat/completions",
+                "body": {
+                    "model": "qwen3.5:9b",
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "# IDENTITY AND PURPOSE\n\nYou are a concise technical assistant. Use the tools when they help.\n\n---\n\n# ITERATION BUDGET\n\nYou have **25 iterations** to complete this task. Each iteration is one round-trip with the provider — you send a message, receive a response, and optionally execute tool calls. When all iterations are consumed, execution stops.\n\n**Manage your budget wisely:**\n- Batch multiple independent tool calls in a single iteration when possible.\n- Prioritize the most impactful actions early.\n- If you are running low on iterations, summarize your progress and prepare questions or next steps for the user so work can continue in the next turn."
+                        },
+                        {
+                            "role": "user",
+                            "content": "Look up the weather in Paris and in Tokyo with get_weather, then add the two temp_c values with the add tool, and report the sum in one sentence."
+                        },
+                        {
+                            "role": "assistant",
+                            "content": "",
+                            "tool_calls": [
+                                {
+                                    "id": "call_p0ewhq2r",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "get_weather",
+                                        "arguments": "{\"city\":\"Paris\"}"
+                                    }
+                                },
+                                {
+                                    "id": "call_t3tfjg3q",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "get_weather",
+                                        "arguments": "{\"city\":\"Tokyo\"}"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "role": "tool",
+                            "content": "{\"city\":\"Paris\",\"temp_c\":23,\"condition\":\"rain\"}",
+                            "tool_call_id": "call_p0ewhq2r"
+                        },
+                        {
+                            "role": "tool",
+                            "content": "{\"city\":\"Tokyo\",\"temp_c\":11,\"condition\":\"sunny\"}",
+                            "tool_call_id": "call_t3tfjg3q"
+                        }
+                    ],
+                    "stream": true,
+                    "stream_options": {
+                        "include_usage": true
+                    },
+                    "tools": [
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": "add",
+                                "description": "Add two numbers and return the sum.",
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {
+                                        "a": {
+                                            "type": "number",
+                                            "description": "First number"
+                                        },
+                                        "b": {
+                                            "type": "number",
+                                            "description": "Second number"
+                                        }
+                                    },
+                                    "additionalProperties": false,
+                                    "required": [
+                                        "a",
+                                        "b"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": "get_weather",
+                                "description": "Current weather for a city, as JSON.",
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {
+                                        "city": {
+                                            "type": "string",
+                                            "description": "City name"
+                                        }
+                                    },
+                                    "additionalProperties": false,
+                                    "required": [
+                                        "city"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": "search_docs",
+                                "description": "Search the documentation and return matching passages.",
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {
+                                        "query": {
+                                            "type": "string",
+                                            "description": "Search query"
+                                        },
+                                        "limit": {
+                                            "type": "number",
+                                            "description": "Maximum passages"
+                                        }
+                                    },
+                                    "additionalProperties": false,
+                                    "required": [
+                                        "query"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": "done",
+                                "description": "Present your final response to the user after using tools. Pass your completed answer in the \"response\" parameter. Only needed after tool use — for simple conversation, respond with text directly.",
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {
+                                        "response": {
+                                            "type": "string",
+                                            "description": "Your final response to the user's request."
+                                        }
+                                    },
+                                    "additionalProperties": false,
+                                    "required": [
+                                        "response"
+                                    ]
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            "response": {
+                "status": 200,
+                "content_type": "text/event-stream",
+                "body": "data: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning\":\"Now\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" I\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" have\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" the\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" temperatures\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\":\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"\\n-\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" Paris\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\":\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" 2\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"3\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"°C\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"\\n-\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" Tokyo\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\":\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" 1\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"1\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"°C\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"\\n\\nI\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" need\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" to\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" add\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" these\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" two\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" values\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" using\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" the\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" add\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" tool\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\".\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"tool_calls\":[{\"id\":\"call_5pz9gb8w\",\"index\":0,\"type\":\"function\",\"function\":{\"name\":\"add\",\"arguments\":\"{\\\"a\\\":23,\\\"b\\\":11}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-2DIALQ3CR5QE7CYYCPTYV7Z3K4\",\"object\":\"chat.completion.chunk\",\"created\":1796724839,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[],\"usage\":{\"prompt_tokens\":840,\"prompt_tokens_details\":{\"cached_tokens\":729},\"completion_tokens\":73,\"total_tokens\":913},\"timings\":{\"prompt_n\":840,\"prompt_ms\":101,\"prompt_per_token_ms\":0.12023809523809524,\"prompt_per_second\":8316.831683168317,\"predicted_n\":73,\"predicted_ms\":692,\"predicted_per_token_ms\":9.479452054794521,\"predicted_per_second\":105.49132947976878}}\n\ndata: [DONE]\n\n"
+            }
+        },
+        {
+            "request": {
+                "method": "POST",
+                "path": "/v1/chat/completions",
+                "body": {
+                    "model": "qwen3.5:9b",
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": "# IDENTITY AND PURPOSE\n\nYou are a concise technical assistant. Use the tools when they help.\n\n---\n\n# ITERATION BUDGET\n\nYou have **25 iterations** to complete this task. Each iteration is one round-trip with the provider — you send a message, receive a response, and optionally execute tool calls. When all iterations are consumed, execution stops.\n\n**Manage your budget wisely:**\n- Batch multiple independent tool calls in a single iteration when possible.\n- Prioritize the most impactful actions early.\n- If you are running low on iterations, summarize your progress and prepare questions or next steps for the user so work can continue in the next turn."
+                        },
+                        {
+                            "role": "user",
+                            "content": "Look up the weather in Paris and in Tokyo with get_weather, then add the two temp_c values with the add tool, and report the sum in one sentence."
+                        },
+                        {
+                            "role": "assistant",
+                            "content": "",
+                            "tool_calls": [
+                                {
+                                    "id": "call_p0ewhq2r",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "get_weather",
+                                        "arguments": "{\"city\":\"Paris\"}"
+                                    }
+                                },
+                                {
+                                    "id": "call_t3tfjg3q",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "get_weather",
+                                        "arguments": "{\"city\":\"Tokyo\"}"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "role": "tool",
+                            "content": "{\"city\":\"Paris\",\"temp_c\":23,\"condition\":\"rain\"}",
+                            "tool_call_id": "call_p0ewhq2r"
+                        },
+                        {
+                            "role": "tool",
+                            "content": "{\"city\":\"Tokyo\",\"temp_c\":11,\"condition\":\"sunny\"}",
+                            "tool_call_id": "call_t3tfjg3q"
+                        },
+                        {
+                            "role": "assistant",
+                            "content": "",
+                            "tool_calls": [
+                                {
+                                    "id": "call_5pz9gb8w",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "add",
+                                        "arguments": "{\"a\":23,\"b\":11}"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "role": "tool",
+                            "content": "34",
+                            "tool_call_id": "call_5pz9gb8w"
+                        }
+                    ],
+                    "stream": true,
+                    "stream_options": {
+                        "include_usage": true
+                    },
+                    "tools": [
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": "add",
+                                "description": "Add two numbers and return the sum.",
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {
+                                        "a": {
+                                            "type": "number",
+                                            "description": "First number"
+                                        },
+                                        "b": {
+                                            "type": "number",
+                                            "description": "Second number"
+                                        }
+                                    },
+                                    "additionalProperties": false,
+                                    "required": [
+                                        "a",
+                                        "b"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": "get_weather",
+                                "description": "Current weather for a city, as JSON.",
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {
+                                        "city": {
+                                            "type": "string",
+                                            "description": "City name"
+                                        }
+                                    },
+                                    "additionalProperties": false,
+                                    "required": [
+                                        "city"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": "search_docs",
+                                "description": "Search the documentation and return matching passages.",
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {
+                                        "query": {
+                                            "type": "string",
+                                            "description": "Search query"
+                                        },
+                                        "limit": {
+                                            "type": "number",
+                                            "description": "Maximum passages"
+                                        }
+                                    },
+                                    "additionalProperties": false,
+                                    "required": [
+                                        "query"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": "done",
+                                "description": "Present your final response to the user after using tools. Pass your completed answer in the \"response\" parameter. Only needed after tool use — for simple conversation, respond with text directly.",
+                                "parameters": {
+                                    "type": "object",
+                                    "properties": {
+                                        "response": {
+                                            "type": "string",
+                                            "description": "Your final response to the user's request."
+                                        }
+                                    },
+                                    "additionalProperties": false,
+                                    "required": [
+                                        "response"
+                                    ]
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            "response": {
+                "status": 200,
+                "content_type": "text/event-stream",
+                "body": "data: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning\":\"The\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" sum\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" of\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" the\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" temperatures\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" in\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" Paris\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" (\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"2\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"3\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"°C\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\")\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" and\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" Tokyo\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" (\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"1\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"1\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"°C\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\")\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" is\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" 3\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"4\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\".\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"\\n\\nNow\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" I\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" will\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" report\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" this\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" in\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" one\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" sentence\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" as\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\" requested\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\".\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"tool_calls\":[{\"id\":\"call_02rodw1x\",\"index\":0,\"type\":\"function\",\"function\":{\"name\":\"done\",\"arguments\":\"{\\\"response\\\":\\\"The sum of the current temperatures in Paris and Tokyo is 34 degrees Celsius.\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-KMNZVEUTQYWCHUMVKQVM3VZPNX\",\"object\":\"chat.completion.chunk\",\"created\":1796724840,\"model\":\"qwen3.5:9b\",\"system_fingerprint\":\"fp_ollama\",\"choices\":[],\"usage\":{\"prompt_tokens\":896,\"prompt_tokens_details\":{\"cached_tokens\":836},\"completion_tokens\":78,\"total_tokens\":974},\"timings\":{\"prompt_n\":896,\"prompt_ms\":93,\"prompt_per_token_ms\":0.10379464285714286,\"prompt_per_second\":9634.408602150537,\"predicted_n\":78,\"predicted_ms\":742,\"predicted_per_token_ms\":9.512820512820513,\"predicted_per_second\":105.12129380053908}}\n\ndata: [DONE]\n\n"
+            }
+        }
+    ],
+    "expected": {
+        "content": "The sum of the current temperatures in Paris and Tokyo is 34 degrees Celsius.",
+        "iterations": 3,
+        "finish": "done",
+        "tool_results": [
+            "01aab6909ff648c4766900eb88c2b661c94156c773b2c5a592d7955dfacc4177",
+            "26368b0c5e7d45f41222ab79180a944638a477fcec3faae01208835d1829aedd",
+            "86e50149658661312a9e0b35558d84f6c6d3da797f552a9657fe0558ca40cdef"
+        ],
+        "requests": 3,
+        "request_bodies_sha256": [
+            "13f980ec4f8b07ff2bc170cc179f2b51219aa323eba017fd25e1a4185cd0d15c",
+            "016cbe4c2f494315e7af382047ebc62922d626cb54583c820a108e2d44698b6d",
+            "d40928d189074d58b6d635b52ce65f09e35139f6d2c0366955270d6883aafbd0"
+        ]
+    }
+}
