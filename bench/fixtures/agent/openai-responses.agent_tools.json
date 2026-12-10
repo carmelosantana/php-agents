@@ -1,0 +1,446 @@
+{
+    "format": "php-agents-bench/1",
+    "name": "openai-responses.agent_tools",
+    "protocol": "openai-responses",
+    "meta": {
+        "source": "recorded",
+        "model": "qwen3.5:9b",
+        "recorded_at": "2026-12-10T04:17:34+00:00",
+        "mode": "agent",
+        "instructions": "You are a concise technical assistant. Use the tools when they help.",
+        "input": "Look up the weather in Paris and in Tokyo with get_weather, then add the two temp_c values with the add tool, and report the sum in one sentence."
+    },
+    "exchanges": [
+        {
+            "request": {
+                "method": "POST",
+                "path": "/v1/responses",
+                "body": {
+                    "model": "qwen3.5:9b",
+                    "input": [
+                        {
+                            "role": "system",
+                            "content": "# IDENTITY AND PURPOSE\n\nYou are a concise technical assistant. Use the tools when they help.\n\n---\n\n# ITERATION BUDGET\n\nYou have **25 iterations** to complete this task. Each iteration is one round-trip with the provider — you send a message, receive a response, and optionally execute tool calls. When all iterations are consumed, execution stops.\n\n**Manage your budget wisely:**\n- Batch multiple independent tool calls in a single iteration when possible.\n- Prioritize the most impactful actions early.\n- If you are running low on iterations, summarize your progress and prepare questions or next steps for the user so work can continue in the next turn."
+                        },
+                        {
+                            "role": "user",
+                            "content": "Look up the weather in Paris and in Tokyo with get_weather, then add the two temp_c values with the add tool, and report the sum in one sentence."
+                        }
+                    ],
+                    "stream": true,
+                    "tools": [
+                        {
+                            "type": "function",
+                            "name": "add",
+                            "description": "Add two numbers and return the sum.",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "a": {
+                                        "type": "number",
+                                        "description": "First number"
+                                    },
+                                    "b": {
+                                        "type": "number",
+                                        "description": "Second number"
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "required": [
+                                    "a",
+                                    "b"
+                                ]
+                            },
+                            "strict": true
+                        },
+                        {
+                            "type": "function",
+                            "name": "get_weather",
+                            "description": "Current weather for a city, as JSON.",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "city": {
+                                        "type": "string",
+                                        "description": "City name"
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "required": [
+                                    "city"
+                                ]
+                            },
+                            "strict": true
+                        },
+                        {
+                            "type": "function",
+                            "name": "search_docs",
+                            "description": "Search the documentation and return matching passages.",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "query": {
+                                        "type": "string",
+                                        "description": "Search query"
+                                    },
+                                    "limit": {
+                                        "anyOf": [
+                                            {
+                                                "type": "number",
+                                                "description": "Maximum passages"
+                                            },
+                                            {
+                                                "type": "null"
+                                            }
+                                        ]
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "required": [
+                                    "query",
+                                    "limit"
+                                ]
+                            },
+                            "strict": true
+                        },
+                        {
+                            "type": "function",
+                            "name": "done",
+                            "description": "Present your final response to the user after using tools. Pass your completed answer in the \"response\" parameter. Only needed after tool use — for simple conversation, respond with text directly.",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "response": {
+                                        "type": "string",
+                                        "description": "Your final response to the user's request."
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "required": [
+                                    "response"
+                                ]
+                            },
+                            "strict": true
+                        }
+                    ]
+                }
+            },
+            "response": {
+                "status": 200,
+                "content_type": "text/event-stream",
+                "body": "event: response.created\ndata: {\"response\":{\"background\":false,\"completed_at\":null,\"created_at\":1796876251,\"error\":null,\"frequency_penalty\":0,\"id\":\"resp_TQDQRDHE4RDWACEHWTTMNFXLLI\",\"incomplete_details\":null,\"instructions\":null,\"max_output_tokens\":null,\"max_tool_calls\":null,\"metadata\":{},\"model\":\"qwen3.5:9b\",\"object\":\"response\",\"output\":[],\"parallel_tool_calls\":true,\"presence_penalty\":0,\"previous_response_id\":null,\"prompt_cache_key\":null,\"reasoning\":null,\"safety_identifier\":null,\"service_tier\":\"default\",\"status\":\"in_progress\",\"store\":false,\"temperature\":null,\"text\":{\"format\":{\"type\":\"text\"}},\"tool_choice\":\"auto\",\"tools\":[{\"type\":\"function\",\"name\":\"add\",\"description\":\"Add two numbers and return the sum.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"a\":{\"description\":\"First number\",\"type\":\"number\"},\"b\":{\"description\":\"Second number\",\"type\":\"number\"}},\"required\":[\"a\",\"b\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"get_weather\",\"description\":\"Current weather for a city, as JSON.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"city\":{\"description\":\"City name\",\"type\":\"string\"}},\"required\":[\"city\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"search_docs\",\"description\":\"Search the documentation and return matching passages.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"limit\":{\"anyOf\":[{\"description\":\"Maximum passages\",\"type\":\"number\"},{\"type\":\"null\"}]},\"query\":{\"description\":\"Search query\",\"type\":\"string\"}},\"required\":[\"query\",\"limit\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"done\",\"description\":\"Present your final response to the user after using tools. Pass your completed answer in the \\\"response\\\" parameter. Only needed after tool use — for simple conversation, respond with text directly.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"response\":{\"description\":\"Your final response to the user's request.\",\"type\":\"string\"}},\"required\":[\"response\"],\"type\":\"object\"}}],\"top_logprobs\":0,\"top_p\":null,\"truncation\":\"disabled\",\"usage\":null},\"sequence_number\":0,\"type\":\"response.created\"}\n\nevent: response.in_progress\ndata: {\"response\":{\"background\":false,\"completed_at\":null,\"created_at\":1796876251,\"error\":null,\"frequency_penalty\":0,\"id\":\"resp_TQDQRDHE4RDWACEHWTTMNFXLLI\",\"incomplete_details\":null,\"instructions\":null,\"max_output_tokens\":null,\"max_tool_calls\":null,\"metadata\":{},\"model\":\"qwen3.5:9b\",\"object\":\"response\",\"output\":[],\"parallel_tool_calls\":true,\"presence_penalty\":0,\"previous_response_id\":null,\"prompt_cache_key\":null,\"reasoning\":null,\"safety_identifier\":null,\"service_tier\":\"default\",\"status\":\"in_progress\",\"store\":false,\"temperature\":null,\"text\":{\"format\":{\"type\":\"text\"}},\"tool_choice\":\"auto\",\"tools\":[{\"type\":\"function\",\"name\":\"add\",\"description\":\"Add two numbers and return the sum.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"a\":{\"description\":\"First number\",\"type\":\"number\"},\"b\":{\"description\":\"Second number\",\"type\":\"number\"}},\"required\":[\"a\",\"b\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"get_weather\",\"description\":\"Current weather for a city, as JSON.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"city\":{\"description\":\"City name\",\"type\":\"string\"}},\"required\":[\"city\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"search_docs\",\"description\":\"Search the documentation and return matching passages.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"limit\":{\"anyOf\":[{\"description\":\"Maximum passages\",\"type\":\"number\"},{\"type\":\"null\"}]},\"query\":{\"description\":\"Search query\",\"type\":\"string\"}},\"required\":[\"query\",\"limit\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"done\",\"description\":\"Present your final response to the user after using tools. Pass your completed answer in the \\\"response\\\" parameter. Only needed after tool use — for simple conversation, respond with text directly.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"response\":{\"description\":\"Your final response to the user's request.\",\"type\":\"string\"}},\"required\":[\"response\"],\"type\":\"object\"}}],\"top_logprobs\":0,\"top_p\":null,\"truncation\":\"disabled\",\"usage\":null},\"sequence_number\":1,\"type\":\"response.in_progress\"}\n\nevent: response.output_item.added\ndata: {\"item\":{\"id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"summary\":[],\"type\":\"reasoning\"},\"output_index\":0,\"sequence_number\":2,\"type\":\"response.output_item.added\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"The\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":3,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" user\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":4,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" wants\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":5,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" me\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":6,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" to\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":7,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\":\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":8,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"\\n1\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":9,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\".\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":10,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" Get\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":11,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" weather\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":12,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" for\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":13,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" Paris\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":14,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" using\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":15,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" get\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":16,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"_weather\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":17,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"\\n2\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":18,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\".\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":19,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" Get\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":20,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" weather\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":21,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" for\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":22,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" Tokyo\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":23,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" using\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":24,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" get\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":25,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"_weather\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":26,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"\\n3\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":27,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\".\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":28,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" Add\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":29,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" the\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":30,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" two\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":31,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" temp\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":32,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"_c\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":33,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" values\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":34,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" using\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":35,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" add\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":36,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"\\n4\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":37,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\".\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":38,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" Report\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":39,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" the\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":40,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" sum\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":41,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" in\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":42,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" one\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":43,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" sentence\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":44,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"\\n\\nI\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":45,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" need\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":46,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" to\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":47,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" make\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":48,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" two\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":49,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" tool\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":50,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" calls\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":51,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" first\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":52,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" to\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":53,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" get\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":54,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" the\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":55,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" weather\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":56,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" data\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":57,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\",\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":58,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" then\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":59,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" I\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":60,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" can\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":61,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" use\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":62,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" the\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":63,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" add\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":64,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" function\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":65,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" with\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":66,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" the\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":67,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" temperatures\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":68,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" from\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":69,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" both\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":70,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" cities\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":71,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\".\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":72,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"\\n\\nLet\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":73,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" me\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":74,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" start\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":75,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" with\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":76,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" getting\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":77,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" the\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":78,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" weather\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":79,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" for\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":80,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" both\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":81,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" cities\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":82,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\".\",\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":83,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.done\ndata: {\"item_id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"output_index\":0,\"sequence_number\":84,\"summary_index\":0,\"text\":\"The user wants me to:\\n1. Get weather for Paris using get_weather\\n2. Get weather for Tokyo using get_weather\\n3. Add the two temp_c values using add\\n4. Report the sum in one sentence\\n\\nI need to make two tool calls first to get the weather data, then I can use the add function with the temperatures from both cities.\\n\\nLet me start with getting the weather for both cities.\",\"type\":\"response.reasoning_summary_text.done\"}\n\nevent: response.output_item.done\ndata: {\"item\":{\"encrypted_content\":\"The user wants me to:\\n1. Get weather for Paris using get_weather\\n2. Get weather for Tokyo using get_weather\\n3. Add the two temp_c values using add\\n4. Report the sum in one sentence\\n\\nI need to make two tool calls first to get the weather data, then I can use the add function with the temperatures from both cities.\\n\\nLet me start with getting the weather for both cities.\",\"id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"summary\":[{\"text\":\"The user wants me to:\\n1. Get weather for Paris using get_weather\\n2. Get weather for Tokyo using get_weather\\n3. Add the two temp_c values using add\\n4. Report the sum in one sentence\\n\\nI need to make two tool calls first to get the weather data, then I can use the add function with the temperatures from both cities.\\n\\nLet me start with getting the weather for both cities.\",\"type\":\"summary_text\"}],\"type\":\"reasoning\"},\"output_index\":0,\"sequence_number\":85,\"type\":\"response.output_item.done\"}\n\nevent: response.output_item.added\ndata: {\"item\":{\"arguments\":\"\",\"call_id\":\"call_xaa1zxr0\",\"id\":\"fc_FUC7F5W4JMJDW2DZHOFZDZV6EE_0\",\"name\":\"get_weather\",\"status\":\"in_progress\",\"type\":\"function_call\"},\"output_index\":1,\"sequence_number\":86,\"type\":\"response.output_item.added\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"delta\":\"{\\\"city\\\":\\\"Paris\\\"}\",\"item_id\":\"fc_FUC7F5W4JMJDW2DZHOFZDZV6EE_0\",\"output_index\":1,\"sequence_number\":87,\"type\":\"response.function_call_arguments.delta\"}\n\nevent: response.function_call_arguments.done\ndata: {\"arguments\":\"{\\\"city\\\":\\\"Paris\\\"}\",\"item_id\":\"fc_FUC7F5W4JMJDW2DZHOFZDZV6EE_0\",\"output_index\":1,\"sequence_number\":88,\"type\":\"response.function_call_arguments.done\"}\n\nevent: response.output_item.done\ndata: {\"item\":{\"arguments\":\"{\\\"city\\\":\\\"Paris\\\"}\",\"call_id\":\"call_xaa1zxr0\",\"id\":\"fc_FUC7F5W4JMJDW2DZHOFZDZV6EE_0\",\"name\":\"get_weather\",\"status\":\"completed\",\"type\":\"function_call\"},\"output_index\":1,\"sequence_number\":89,\"type\":\"response.output_item.done\"}\n\nevent: response.output_item.added\ndata: {\"item\":{\"arguments\":\"\",\"call_id\":\"call_onokijrr\",\"id\":\"fc_7BWD42XVXJ2QR3UKAITBIBVKPM_0\",\"name\":\"get_weather\",\"status\":\"in_progress\",\"type\":\"function_call\"},\"output_index\":2,\"sequence_number\":90,\"type\":\"response.output_item.added\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"delta\":\"{\\\"city\\\":\\\"Tokyo\\\"}\",\"item_id\":\"fc_7BWD42XVXJ2QR3UKAITBIBVKPM_0\",\"output_index\":2,\"sequence_number\":91,\"type\":\"response.function_call_arguments.delta\"}\n\nevent: response.function_call_arguments.done\ndata: {\"arguments\":\"{\\\"city\\\":\\\"Tokyo\\\"}\",\"item_id\":\"fc_7BWD42XVXJ2QR3UKAITBIBVKPM_0\",\"output_index\":2,\"sequence_number\":92,\"type\":\"response.function_call_arguments.done\"}\n\nevent: response.output_item.done\ndata: {\"item\":{\"arguments\":\"{\\\"city\\\":\\\"Tokyo\\\"}\",\"call_id\":\"call_onokijrr\",\"id\":\"fc_7BWD42XVXJ2QR3UKAITBIBVKPM_0\",\"name\":\"get_weather\",\"status\":\"completed\",\"type\":\"function_call\"},\"output_index\":2,\"sequence_number\":93,\"type\":\"response.output_item.done\"}\n\nevent: response.completed\ndata: {\"response\":{\"background\":false,\"completed_at\":1796876253,\"created_at\":1796876253,\"error\":null,\"frequency_penalty\":0,\"id\":\"resp_TQDQRDHE4RDWACEHWTTMNFXLLI\",\"incomplete_details\":null,\"instructions\":null,\"max_output_tokens\":null,\"max_tool_calls\":null,\"metadata\":{},\"model\":\"qwen3.5:9b\",\"object\":\"response\",\"output\":[{\"encrypted_content\":\"The user wants me to:\\n1. Get weather for Paris using get_weather\\n2. Get weather for Tokyo using get_weather\\n3. Add the two temp_c values using add\\n4. Report the sum in one sentence\\n\\nI need to make two tool calls first to get the weather data, then I can use the add function with the temperatures from both cities.\\n\\nLet me start with getting the weather for both cities.\",\"id\":\"rs_4WRHX7T7MD3HZ66UJEFOIHHWBA\",\"summary\":[{\"text\":\"The user wants me to:\\n1. Get weather for Paris using get_weather\\n2. Get weather for Tokyo using get_weather\\n3. Add the two temp_c values using add\\n4. Report the sum in one sentence\\n\\nI need to make two tool calls first to get the weather data, then I can use the add function with the temperatures from both cities.\\n\\nLet me start with getting the weather for both cities.\",\"type\":\"summary_text\"}],\"type\":\"reasoning\"},{\"arguments\":\"{\\\"city\\\":\\\"Paris\\\"}\",\"call_id\":\"call_xaa1zxr0\",\"id\":\"fc_FUC7F5W4JMJDW2DZHOFZDZV6EE_0\",\"name\":\"get_weather\",\"status\":\"completed\",\"type\":\"function_call\"},{\"arguments\":\"{\\\"city\\\":\\\"Tokyo\\\"}\",\"call_id\":\"call_onokijrr\",\"id\":\"fc_7BWD42XVXJ2QR3UKAITBIBVKPM_0\",\"name\":\"get_weather\",\"status\":\"completed\",\"type\":\"function_call\"}],\"parallel_tool_calls\":true,\"presence_penalty\":0,\"previous_response_id\":null,\"prompt_cache_key\":null,\"reasoning\":null,\"safety_identifier\":null,\"service_tier\":\"default\",\"status\":\"completed\",\"store\":false,\"temperature\":null,\"text\":{\"format\":{\"type\":\"text\"}},\"tool_choice\":\"auto\",\"tools\":[{\"type\":\"function\",\"name\":\"add\",\"description\":\"Add two numbers and return the sum.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"a\":{\"description\":\"First number\",\"type\":\"number\"},\"b\":{\"description\":\"Second number\",\"type\":\"number\"}},\"required\":[\"a\",\"b\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"get_weather\",\"description\":\"Current weather for a city, as JSON.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"city\":{\"description\":\"City name\",\"type\":\"string\"}},\"required\":[\"city\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"search_docs\",\"description\":\"Search the documentation and return matching passages.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"limit\":{\"anyOf\":[{\"description\":\"Maximum passages\",\"type\":\"number\"},{\"type\":\"null\"}]},\"query\":{\"description\":\"Search query\",\"type\":\"string\"}},\"required\":[\"query\",\"limit\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"done\",\"description\":\"Present your final response to the user after using tools. Pass your completed answer in the \\\"response\\\" parameter. Only needed after tool use — for simple conversation, respond with text directly.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"response\":{\"description\":\"Your final response to the user's request.\",\"type\":\"string\"}},\"required\":[\"response\"],\"type\":\"object\"}}],\"top_logprobs\":0,\"top_p\":null,\"truncation\":\"disabled\",\"usage\":{\"input_tokens\":747,\"input_tokens_details\":{\"cached_tokens\":0},\"output_tokens\":143,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":890}},\"sequence_number\":94,\"type\":\"response.completed\"}\n\n"
+            }
+        },
+        {
+            "request": {
+                "method": "POST",
+                "path": "/v1/responses",
+                "body": {
+                    "model": "qwen3.5:9b",
+                    "input": [
+                        {
+                            "role": "system",
+                            "content": "# IDENTITY AND PURPOSE\n\nYou are a concise technical assistant. Use the tools when they help.\n\n---\n\n# ITERATION BUDGET\n\nYou have **25 iterations** to complete this task. Each iteration is one round-trip with the provider — you send a message, receive a response, and optionally execute tool calls. When all iterations are consumed, execution stops.\n\n**Manage your budget wisely:**\n- Batch multiple independent tool calls in a single iteration when possible.\n- Prioritize the most impactful actions early.\n- If you are running low on iterations, summarize your progress and prepare questions or next steps for the user so work can continue in the next turn."
+                        },
+                        {
+                            "role": "user",
+                            "content": "Look up the weather in Paris and in Tokyo with get_weather, then add the two temp_c values with the add tool, and report the sum in one sentence."
+                        },
+                        {
+                            "type": "function_call",
+                            "call_id": "call_xaa1zxr0",
+                            "name": "get_weather",
+                            "arguments": "{\"city\":\"Paris\"}"
+                        },
+                        {
+                            "type": "function_call",
+                            "call_id": "call_onokijrr",
+                            "name": "get_weather",
+                            "arguments": "{\"city\":\"Tokyo\"}"
+                        },
+                        {
+                            "type": "function_call_output",
+                            "call_id": "call_xaa1zxr0",
+                            "output": "{\"city\":\"Paris\",\"temp_c\":23,\"condition\":\"rain\"}"
+                        },
+                        {
+                            "type": "function_call_output",
+                            "call_id": "call_onokijrr",
+                            "output": "{\"city\":\"Tokyo\",\"temp_c\":11,\"condition\":\"sunny\"}"
+                        }
+                    ],
+                    "stream": true,
+                    "tools": [
+                        {
+                            "type": "function",
+                            "name": "add",
+                            "description": "Add two numbers and return the sum.",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "a": {
+                                        "type": "number",
+                                        "description": "First number"
+                                    },
+                                    "b": {
+                                        "type": "number",
+                                        "description": "Second number"
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "required": [
+                                    "a",
+                                    "b"
+                                ]
+                            },
+                            "strict": true
+                        },
+                        {
+                            "type": "function",
+                            "name": "get_weather",
+                            "description": "Current weather for a city, as JSON.",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "city": {
+                                        "type": "string",
+                                        "description": "City name"
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "required": [
+                                    "city"
+                                ]
+                            },
+                            "strict": true
+                        },
+                        {
+                            "type": "function",
+                            "name": "search_docs",
+                            "description": "Search the documentation and return matching passages.",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "query": {
+                                        "type": "string",
+                                        "description": "Search query"
+                                    },
+                                    "limit": {
+                                        "anyOf": [
+                                            {
+                                                "type": "number",
+                                                "description": "Maximum passages"
+                                            },
+                                            {
+                                                "type": "null"
+                                            }
+                                        ]
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "required": [
+                                    "query",
+                                    "limit"
+                                ]
+                            },
+                            "strict": true
+                        },
+                        {
+                            "type": "function",
+                            "name": "done",
+                            "description": "Present your final response to the user after using tools. Pass your completed answer in the \"response\" parameter. Only needed after tool use — for simple conversation, respond with text directly.",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "response": {
+                                        "type": "string",
+                                        "description": "Your final response to the user's request."
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "required": [
+                                    "response"
+                                ]
+                            },
+                            "strict": true
+                        }
+                    ]
+                }
+            },
+            "response": {
+                "status": 200,
+                "content_type": "text/event-stream",
+                "body": "event: response.created\ndata: {\"response\":{\"background\":false,\"completed_at\":null,\"created_at\":1796876253,\"error\":null,\"frequency_penalty\":0,\"id\":\"resp_GPZKYN4WSSOR6DTZ745EADZHU4\",\"incomplete_details\":null,\"instructions\":null,\"max_output_tokens\":null,\"max_tool_calls\":null,\"metadata\":{},\"model\":\"qwen3.5:9b\",\"object\":\"response\",\"output\":[],\"parallel_tool_calls\":true,\"presence_penalty\":0,\"previous_response_id\":null,\"prompt_cache_key\":null,\"reasoning\":null,\"safety_identifier\":null,\"service_tier\":\"default\",\"status\":\"in_progress\",\"store\":false,\"temperature\":null,\"text\":{\"format\":{\"type\":\"text\"}},\"tool_choice\":\"auto\",\"tools\":[{\"type\":\"function\",\"name\":\"add\",\"description\":\"Add two numbers and return the sum.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"a\":{\"description\":\"First number\",\"type\":\"number\"},\"b\":{\"description\":\"Second number\",\"type\":\"number\"}},\"required\":[\"a\",\"b\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"get_weather\",\"description\":\"Current weather for a city, as JSON.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"city\":{\"description\":\"City name\",\"type\":\"string\"}},\"required\":[\"city\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"search_docs\",\"description\":\"Search the documentation and return matching passages.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"limit\":{\"anyOf\":[{\"description\":\"Maximum passages\",\"type\":\"number\"},{\"type\":\"null\"}]},\"query\":{\"description\":\"Search query\",\"type\":\"string\"}},\"required\":[\"query\",\"limit\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"done\",\"description\":\"Present your final response to the user after using tools. Pass your completed answer in the \\\"response\\\" parameter. Only needed after tool use — for simple conversation, respond with text directly.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"response\":{\"description\":\"Your final response to the user's request.\",\"type\":\"string\"}},\"required\":[\"response\"],\"type\":\"object\"}}],\"top_logprobs\":0,\"top_p\":null,\"truncation\":\"disabled\",\"usage\":null},\"sequence_number\":0,\"type\":\"response.created\"}\n\nevent: response.in_progress\ndata: {\"response\":{\"background\":false,\"completed_at\":null,\"created_at\":1796876253,\"error\":null,\"frequency_penalty\":0,\"id\":\"resp_GPZKYN4WSSOR6DTZ745EADZHU4\",\"incomplete_details\":null,\"instructions\":null,\"max_output_tokens\":null,\"max_tool_calls\":null,\"metadata\":{},\"model\":\"qwen3.5:9b\",\"object\":\"response\",\"output\":[],\"parallel_tool_calls\":true,\"presence_penalty\":0,\"previous_response_id\":null,\"prompt_cache_key\":null,\"reasoning\":null,\"safety_identifier\":null,\"service_tier\":\"default\",\"status\":\"in_progress\",\"store\":false,\"temperature\":null,\"text\":{\"format\":{\"type\":\"text\"}},\"tool_choice\":\"auto\",\"tools\":[{\"type\":\"function\",\"name\":\"add\",\"description\":\"Add two numbers and return the sum.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"a\":{\"description\":\"First number\",\"type\":\"number\"},\"b\":{\"description\":\"Second number\",\"type\":\"number\"}},\"required\":[\"a\",\"b\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"get_weather\",\"description\":\"Current weather for a city, as JSON.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"city\":{\"description\":\"City name\",\"type\":\"string\"}},\"required\":[\"city\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"search_docs\",\"description\":\"Search the documentation and return matching passages.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"limit\":{\"anyOf\":[{\"description\":\"Maximum passages\",\"type\":\"number\"},{\"type\":\"null\"}]},\"query\":{\"description\":\"Search query\",\"type\":\"string\"}},\"required\":[\"query\",\"limit\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"done\",\"description\":\"Present your final response to the user after using tools. Pass your completed answer in the \\\"response\\\" parameter. Only needed after tool use — for simple conversation, respond with text directly.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"response\":{\"description\":\"Your final response to the user's request.\",\"type\":\"string\"}},\"required\":[\"response\"],\"type\":\"object\"}}],\"top_logprobs\":0,\"top_p\":null,\"truncation\":\"disabled\",\"usage\":null},\"sequence_number\":1,\"type\":\"response.in_progress\"}\n\nevent: response.output_item.added\ndata: {\"item\":{\"id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"summary\":[],\"type\":\"reasoning\"},\"output_index\":0,\"sequence_number\":2,\"type\":\"response.output_item.added\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"I\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":3,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" now\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":4,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" have\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":5,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" the\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":6,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" temperatures\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":7,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" for\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":8,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" Paris\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":9,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" (\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":10,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"2\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":11,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"3\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":12,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"°C\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":13,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\")\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":14,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" and\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":15,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" Tokyo\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":16,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" (\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":17,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"1\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":18,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"1\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":19,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"°C\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":20,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\").\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":21,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" I\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":22,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" need\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":23,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" to\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":24,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" add\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":25,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" them\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":26,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" using\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":27,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" the\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":28,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" `\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":29,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"add\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":30,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"`\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":31,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" tool\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":32,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\".\",\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":33,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.done\ndata: {\"item_id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"output_index\":0,\"sequence_number\":34,\"summary_index\":0,\"text\":\"I now have the temperatures for Paris (23°C) and Tokyo (11°C). I need to add them using the `add` tool.\",\"type\":\"response.reasoning_summary_text.done\"}\n\nevent: response.output_item.done\ndata: {\"item\":{\"encrypted_content\":\"I now have the temperatures for Paris (23°C) and Tokyo (11°C). I need to add them using the `add` tool.\",\"id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"summary\":[{\"text\":\"I now have the temperatures for Paris (23°C) and Tokyo (11°C). I need to add them using the `add` tool.\",\"type\":\"summary_text\"}],\"type\":\"reasoning\"},\"output_index\":0,\"sequence_number\":35,\"type\":\"response.output_item.done\"}\n\nevent: response.output_item.added\ndata: {\"item\":{\"arguments\":\"\",\"call_id\":\"call_4132dode\",\"id\":\"fc_RKS3CTA25RK5DKOW3DKCJLCUFR_0\",\"name\":\"add\",\"status\":\"in_progress\",\"type\":\"function_call\"},\"output_index\":1,\"sequence_number\":36,\"type\":\"response.output_item.added\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"delta\":\"{\\\"a\\\":23,\\\"b\\\":11}\",\"item_id\":\"fc_RKS3CTA25RK5DKOW3DKCJLCUFR_0\",\"output_index\":1,\"sequence_number\":37,\"type\":\"response.function_call_arguments.delta\"}\n\nevent: response.function_call_arguments.done\ndata: {\"arguments\":\"{\\\"a\\\":23,\\\"b\\\":11}\",\"item_id\":\"fc_RKS3CTA25RK5DKOW3DKCJLCUFR_0\",\"output_index\":1,\"sequence_number\":38,\"type\":\"response.function_call_arguments.done\"}\n\nevent: response.output_item.done\ndata: {\"item\":{\"arguments\":\"{\\\"a\\\":23,\\\"b\\\":11}\",\"call_id\":\"call_4132dode\",\"id\":\"fc_RKS3CTA25RK5DKOW3DKCJLCUFR_0\",\"name\":\"add\",\"status\":\"completed\",\"type\":\"function_call\"},\"output_index\":1,\"sequence_number\":39,\"type\":\"response.output_item.done\"}\n\nevent: response.completed\ndata: {\"response\":{\"background\":false,\"completed_at\":1796876254,\"created_at\":1796876254,\"error\":null,\"frequency_penalty\":0,\"id\":\"resp_GPZKYN4WSSOR6DTZ745EADZHU4\",\"incomplete_details\":null,\"instructions\":null,\"max_output_tokens\":null,\"max_tool_calls\":null,\"metadata\":{},\"model\":\"qwen3.5:9b\",\"object\":\"response\",\"output\":[{\"encrypted_content\":\"I now have the temperatures for Paris (23°C) and Tokyo (11°C). I need to add them using the `add` tool.\",\"id\":\"rs_S2KL54QB7PRVUONC5GUAYBRPZQ\",\"summary\":[{\"text\":\"I now have the temperatures for Paris (23°C) and Tokyo (11°C). I need to add them using the `add` tool.\",\"type\":\"summary_text\"}],\"type\":\"reasoning\"},{\"arguments\":\"{\\\"a\\\":23,\\\"b\\\":11}\",\"call_id\":\"call_4132dode\",\"id\":\"fc_RKS3CTA25RK5DKOW3DKCJLCUFR_0\",\"name\":\"add\",\"status\":\"completed\",\"type\":\"function_call\"}],\"parallel_tool_calls\":true,\"presence_penalty\":0,\"previous_response_id\":null,\"prompt_cache_key\":null,\"reasoning\":null,\"safety_identifier\":null,\"service_tier\":\"default\",\"status\":\"completed\",\"store\":false,\"temperature\":null,\"text\":{\"format\":{\"type\":\"text\"}},\"tool_choice\":\"auto\",\"tools\":[{\"type\":\"function\",\"name\":\"add\",\"description\":\"Add two numbers and return the sum.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"a\":{\"description\":\"First number\",\"type\":\"number\"},\"b\":{\"description\":\"Second number\",\"type\":\"number\"}},\"required\":[\"a\",\"b\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"get_weather\",\"description\":\"Current weather for a city, as JSON.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"city\":{\"description\":\"City name\",\"type\":\"string\"}},\"required\":[\"city\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"search_docs\",\"description\":\"Search the documentation and return matching passages.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"limit\":{\"anyOf\":[{\"description\":\"Maximum passages\",\"type\":\"number\"},{\"type\":\"null\"}]},\"query\":{\"description\":\"Search query\",\"type\":\"string\"}},\"required\":[\"query\",\"limit\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"done\",\"description\":\"Present your final response to the user after using tools. Pass your completed answer in the \\\"response\\\" parameter. Only needed after tool use — for simple conversation, respond with text directly.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"response\":{\"description\":\"Your final response to the user's request.\",\"type\":\"string\"}},\"required\":[\"response\"],\"type\":\"object\"}}],\"top_logprobs\":0,\"top_p\":null,\"truncation\":\"disabled\",\"usage\":{\"input_tokens\":854,\"input_tokens_details\":{\"cached_tokens\":743},\"output_tokens\":69,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":923}},\"sequence_number\":40,\"type\":\"response.completed\"}\n\n"
+            }
+        },
+        {
+            "request": {
+                "method": "POST",
+                "path": "/v1/responses",
+                "body": {
+                    "model": "qwen3.5:9b",
+                    "input": [
+                        {
+                            "role": "system",
+                            "content": "# IDENTITY AND PURPOSE\n\nYou are a concise technical assistant. Use the tools when they help.\n\n---\n\n# ITERATION BUDGET\n\nYou have **25 iterations** to complete this task. Each iteration is one round-trip with the provider — you send a message, receive a response, and optionally execute tool calls. When all iterations are consumed, execution stops.\n\n**Manage your budget wisely:**\n- Batch multiple independent tool calls in a single iteration when possible.\n- Prioritize the most impactful actions early.\n- If you are running low on iterations, summarize your progress and prepare questions or next steps for the user so work can continue in the next turn."
+                        },
+                        {
+                            "role": "user",
+                            "content": "Look up the weather in Paris and in Tokyo with get_weather, then add the two temp_c values with the add tool, and report the sum in one sentence."
+                        },
+                        {
+                            "type": "function_call",
+                            "call_id": "call_xaa1zxr0",
+                            "name": "get_weather",
+                            "arguments": "{\"city\":\"Paris\"}"
+                        },
+                        {
+                            "type": "function_call",
+                            "call_id": "call_onokijrr",
+                            "name": "get_weather",
+                            "arguments": "{\"city\":\"Tokyo\"}"
+                        },
+                        {
+                            "type": "function_call_output",
+                            "call_id": "call_xaa1zxr0",
+                            "output": "{\"city\":\"Paris\",\"temp_c\":23,\"condition\":\"rain\"}"
+                        },
+                        {
+                            "type": "function_call_output",
+                            "call_id": "call_onokijrr",
+                            "output": "{\"city\":\"Tokyo\",\"temp_c\":11,\"condition\":\"sunny\"}"
+                        },
+                        {
+                            "type": "function_call",
+                            "call_id": "call_4132dode",
+                            "name": "add",
+                            "arguments": "{\"a\":23,\"b\":11}"
+                        },
+                        {
+                            "type": "function_call_output",
+                            "call_id": "call_4132dode",
+                            "output": "34"
+                        }
+                    ],
+                    "stream": true,
+                    "tools": [
+                        {
+                            "type": "function",
+                            "name": "add",
+                            "description": "Add two numbers and return the sum.",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "a": {
+                                        "type": "number",
+                                        "description": "First number"
+                                    },
+                                    "b": {
+                                        "type": "number",
+                                        "description": "Second number"
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "required": [
+                                    "a",
+                                    "b"
+                                ]
+                            },
+                            "strict": true
+                        },
+                        {
+                            "type": "function",
+                            "name": "get_weather",
+                            "description": "Current weather for a city, as JSON.",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "city": {
+                                        "type": "string",
+                                        "description": "City name"
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "required": [
+                                    "city"
+                                ]
+                            },
+                            "strict": true
+                        },
+                        {
+                            "type": "function",
+                            "name": "search_docs",
+                            "description": "Search the documentation and return matching passages.",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "query": {
+                                        "type": "string",
+                                        "description": "Search query"
+                                    },
+                                    "limit": {
+                                        "anyOf": [
+                                            {
+                                                "type": "number",
+                                                "description": "Maximum passages"
+                                            },
+                                            {
+                                                "type": "null"
+                                            }
+                                        ]
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "required": [
+                                    "query",
+                                    "limit"
+                                ]
+                            },
+                            "strict": true
+                        },
+                        {
+                            "type": "function",
+                            "name": "done",
+                            "description": "Present your final response to the user after using tools. Pass your completed answer in the \"response\" parameter. Only needed after tool use — for simple conversation, respond with text directly.",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "response": {
+                                        "type": "string",
+                                        "description": "Your final response to the user's request."
+                                    }
+                                },
+                                "additionalProperties": false,
+                                "required": [
+                                    "response"
+                                ]
+                            },
+                            "strict": true
+                        }
+                    ]
+                }
+            },
+            "response": {
+                "status": 200,
+                "content_type": "text/event-stream",
+                "body": "event: response.created\ndata: {\"response\":{\"background\":false,\"completed_at\":null,\"created_at\":1796876254,\"error\":null,\"frequency_penalty\":0,\"id\":\"resp_RE4TR27W3Q4YMAOXKJFDDCM6U5\",\"incomplete_details\":null,\"instructions\":null,\"max_output_tokens\":null,\"max_tool_calls\":null,\"metadata\":{},\"model\":\"qwen3.5:9b\",\"object\":\"response\",\"output\":[],\"parallel_tool_calls\":true,\"presence_penalty\":0,\"previous_response_id\":null,\"prompt_cache_key\":null,\"reasoning\":null,\"safety_identifier\":null,\"service_tier\":\"default\",\"status\":\"in_progress\",\"store\":false,\"temperature\":null,\"text\":{\"format\":{\"type\":\"text\"}},\"tool_choice\":\"auto\",\"tools\":[{\"type\":\"function\",\"name\":\"add\",\"description\":\"Add two numbers and return the sum.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"a\":{\"description\":\"First number\",\"type\":\"number\"},\"b\":{\"description\":\"Second number\",\"type\":\"number\"}},\"required\":[\"a\",\"b\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"get_weather\",\"description\":\"Current weather for a city, as JSON.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"city\":{\"description\":\"City name\",\"type\":\"string\"}},\"required\":[\"city\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"search_docs\",\"description\":\"Search the documentation and return matching passages.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"limit\":{\"anyOf\":[{\"description\":\"Maximum passages\",\"type\":\"number\"},{\"type\":\"null\"}]},\"query\":{\"description\":\"Search query\",\"type\":\"string\"}},\"required\":[\"query\",\"limit\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"done\",\"description\":\"Present your final response to the user after using tools. Pass your completed answer in the \\\"response\\\" parameter. Only needed after tool use — for simple conversation, respond with text directly.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"response\":{\"description\":\"Your final response to the user's request.\",\"type\":\"string\"}},\"required\":[\"response\"],\"type\":\"object\"}}],\"top_logprobs\":0,\"top_p\":null,\"truncation\":\"disabled\",\"usage\":null},\"sequence_number\":0,\"type\":\"response.created\"}\n\nevent: response.in_progress\ndata: {\"response\":{\"background\":false,\"completed_at\":null,\"created_at\":1796876254,\"error\":null,\"frequency_penalty\":0,\"id\":\"resp_RE4TR27W3Q4YMAOXKJFDDCM6U5\",\"incomplete_details\":null,\"instructions\":null,\"max_output_tokens\":null,\"max_tool_calls\":null,\"metadata\":{},\"model\":\"qwen3.5:9b\",\"object\":\"response\",\"output\":[],\"parallel_tool_calls\":true,\"presence_penalty\":0,\"previous_response_id\":null,\"prompt_cache_key\":null,\"reasoning\":null,\"safety_identifier\":null,\"service_tier\":\"default\",\"status\":\"in_progress\",\"store\":false,\"temperature\":null,\"text\":{\"format\":{\"type\":\"text\"}},\"tool_choice\":\"auto\",\"tools\":[{\"type\":\"function\",\"name\":\"add\",\"description\":\"Add two numbers and return the sum.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"a\":{\"description\":\"First number\",\"type\":\"number\"},\"b\":{\"description\":\"Second number\",\"type\":\"number\"}},\"required\":[\"a\",\"b\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"get_weather\",\"description\":\"Current weather for a city, as JSON.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"city\":{\"description\":\"City name\",\"type\":\"string\"}},\"required\":[\"city\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"search_docs\",\"description\":\"Search the documentation and return matching passages.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"limit\":{\"anyOf\":[{\"description\":\"Maximum passages\",\"type\":\"number\"},{\"type\":\"null\"}]},\"query\":{\"description\":\"Search query\",\"type\":\"string\"}},\"required\":[\"query\",\"limit\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"done\",\"description\":\"Present your final response to the user after using tools. Pass your completed answer in the \\\"response\\\" parameter. Only needed after tool use — for simple conversation, respond with text directly.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"response\":{\"description\":\"Your final response to the user's request.\",\"type\":\"string\"}},\"required\":[\"response\"],\"type\":\"object\"}}],\"top_logprobs\":0,\"top_p\":null,\"truncation\":\"disabled\",\"usage\":null},\"sequence_number\":1,\"type\":\"response.in_progress\"}\n\nevent: response.output_item.added\ndata: {\"item\":{\"id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"summary\":[],\"type\":\"reasoning\"},\"output_index\":0,\"sequence_number\":2,\"type\":\"response.output_item.added\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"The\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":3,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" sum\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":4,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" of\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":5,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" the\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":6,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" temperatures\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":7,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" in\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":8,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" Paris\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":9,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" (\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":10,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"2\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":11,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"3\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":12,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"°C\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":13,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\")\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":14,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" and\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":15,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" Tokyo\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":16,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" (\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":17,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"1\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":18,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"1\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":19,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"°C\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":20,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\")\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":21,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" is\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":22,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\" 3\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":23,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"4\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":24,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\"°C\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":25,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.delta\ndata: {\"delta\":\".\",\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":26,\"summary_index\":0,\"type\":\"response.reasoning_summary_text.delta\"}\n\nevent: response.reasoning_summary_text.done\ndata: {\"item_id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"output_index\":0,\"sequence_number\":27,\"summary_index\":0,\"text\":\"The sum of the temperatures in Paris (23°C) and Tokyo (11°C) is 34°C.\",\"type\":\"response.reasoning_summary_text.done\"}\n\nevent: response.output_item.done\ndata: {\"item\":{\"encrypted_content\":\"The sum of the temperatures in Paris (23°C) and Tokyo (11°C) is 34°C.\",\"id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"summary\":[{\"text\":\"The sum of the temperatures in Paris (23°C) and Tokyo (11°C) is 34°C.\",\"type\":\"summary_text\"}],\"type\":\"reasoning\"},\"output_index\":0,\"sequence_number\":28,\"type\":\"response.output_item.done\"}\n\nevent: response.output_item.added\ndata: {\"item\":{\"arguments\":\"\",\"call_id\":\"call_3bff2byu\",\"id\":\"fc_BEDNALXQSGU6JBQZ6V4REOS6IF_0\",\"name\":\"done\",\"status\":\"in_progress\",\"type\":\"function_call\"},\"output_index\":1,\"sequence_number\":29,\"type\":\"response.output_item.added\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"delta\":\"{\\\"response\\\":\\\"The sum of the temperatures in Paris (23°C) and Tokyo (11°C) is 34°C.\\\"}\",\"item_id\":\"fc_BEDNALXQSGU6JBQZ6V4REOS6IF_0\",\"output_index\":1,\"sequence_number\":30,\"type\":\"response.function_call_arguments.delta\"}\n\nevent: response.function_call_arguments.done\ndata: {\"arguments\":\"{\\\"response\\\":\\\"The sum of the temperatures in Paris (23°C) and Tokyo (11°C) is 34°C.\\\"}\",\"item_id\":\"fc_BEDNALXQSGU6JBQZ6V4REOS6IF_0\",\"output_index\":1,\"sequence_number\":31,\"type\":\"response.function_call_arguments.done\"}\n\nevent: response.output_item.done\ndata: {\"item\":{\"arguments\":\"{\\\"response\\\":\\\"The sum of the temperatures in Paris (23°C) and Tokyo (11°C) is 34°C.\\\"}\",\"call_id\":\"call_3bff2byu\",\"id\":\"fc_BEDNALXQSGU6JBQZ6V4REOS6IF_0\",\"name\":\"done\",\"status\":\"completed\",\"type\":\"function_call\"},\"output_index\":1,\"sequence_number\":32,\"type\":\"response.output_item.done\"}\n\nevent: response.completed\ndata: {\"response\":{\"background\":false,\"completed_at\":1796876254,\"created_at\":1796876254,\"error\":null,\"frequency_penalty\":0,\"id\":\"resp_RE4TR27W3Q4YMAOXKJFDDCM6U5\",\"incomplete_details\":null,\"instructions\":null,\"max_output_tokens\":null,\"max_tool_calls\":null,\"metadata\":{},\"model\":\"qwen3.5:9b\",\"object\":\"response\",\"output\":[{\"encrypted_content\":\"The sum of the temperatures in Paris (23°C) and Tokyo (11°C) is 34°C.\",\"id\":\"rs_T7N4X3LPT5X5NXJPVG2GA7ZX5J\",\"summary\":[{\"text\":\"The sum of the temperatures in Paris (23°C) and Tokyo (11°C) is 34°C.\",\"type\":\"summary_text\"}],\"type\":\"reasoning\"},{\"arguments\":\"{\\\"response\\\":\\\"The sum of the temperatures in Paris (23°C) and Tokyo (11°C) is 34°C.\\\"}\",\"call_id\":\"call_3bff2byu\",\"id\":\"fc_BEDNALXQSGU6JBQZ6V4REOS6IF_0\",\"name\":\"done\",\"status\":\"completed\",\"type\":\"function_call\"}],\"parallel_tool_calls\":true,\"presence_penalty\":0,\"previous_response_id\":null,\"prompt_cache_key\":null,\"reasoning\":null,\"safety_identifier\":null,\"service_tier\":\"default\",\"status\":\"completed\",\"store\":false,\"temperature\":null,\"text\":{\"format\":{\"type\":\"text\"}},\"tool_choice\":\"auto\",\"tools\":[{\"type\":\"function\",\"name\":\"add\",\"description\":\"Add two numbers and return the sum.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"a\":{\"description\":\"First number\",\"type\":\"number\"},\"b\":{\"description\":\"Second number\",\"type\":\"number\"}},\"required\":[\"a\",\"b\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"get_weather\",\"description\":\"Current weather for a city, as JSON.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"city\":{\"description\":\"City name\",\"type\":\"string\"}},\"required\":[\"city\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"search_docs\",\"description\":\"Search the documentation and return matching passages.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"limit\":{\"anyOf\":[{\"description\":\"Maximum passages\",\"type\":\"number\"},{\"type\":\"null\"}]},\"query\":{\"description\":\"Search query\",\"type\":\"string\"}},\"required\":[\"query\",\"limit\"],\"type\":\"object\"}},{\"type\":\"function\",\"name\":\"done\",\"description\":\"Present your final response to the user after using tools. Pass your completed answer in the \\\"response\\\" parameter. Only needed after tool use — for simple conversation, respond with text directly.\",\"strict\":true,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"response\":{\"description\":\"Your final response to the user's request.\",\"type\":\"string\"}},\"required\":[\"response\"],\"type\":\"object\"}}],\"top_logprobs\":0,\"top_p\":null,\"truncation\":\"disabled\",\"usage\":{\"input_tokens\":910,\"input_tokens_details\":{\"cached_tokens\":850},\"output_tokens\":75,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":985}},\"sequence_number\":33,\"type\":\"response.completed\"}\n\n"
+            }
+        }
+    ],
+    "expected": {
+        "content": "The sum of the temperatures in Paris (23°C) and Tokyo (11°C) is 34°C.",
+        "iterations": 3,
+        "finish": "done",
+        "tool_results": [
+            "01aab6909ff648c4766900eb88c2b661c94156c773b2c5a592d7955dfacc4177",
+            "26368b0c5e7d45f41222ab79180a944638a477fcec3faae01208835d1829aedd",
+            "86e50149658661312a9e0b35558d84f6c6d3da797f552a9657fe0558ca40cdef"
+        ],
+        "requests": 3,
+        "request_bodies_sha256": [
+            "33993e9b5a745299564f826299103c1179d5e3ecb24e7e448c65881a004bcb8f",
+            "c665431dcebb24e17cc25d15a4848a24887070a8797d38dd4b65f35b46099a8b",
+            "01d34b6615fb3caccb8f6aaebb2ae42ed254c526d219f823d25526992da8684c"
+        ]
+    }
+}

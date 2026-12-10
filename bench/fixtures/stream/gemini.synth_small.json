@@ -1,0 +1,42 @@
+{
+    "format": "php-agents-bench/1",
+    "name": "gemini.synth_small",
+    "protocol": "gemini",
+    "meta": {
+        "source": "synthetic",
+        "seed": 20261208,
+        "mode": "stream",
+        "tools": false
+    },
+    "exchanges": [
+        {
+            "request": {
+                "method": "POST",
+                "path": "",
+                "body": null
+            },
+            "response": {
+                "status": 200,
+                "content_type": "text/event-stream",
+                "body": "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"to tool stop usage decide \",\"thought\":true}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"finish and each \",\"thought\":true}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"finish a token \",\"thought\":true}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"builds token board loop \",\"thought\":true}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"request reads while a column request \",\"thought\":true}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"request that window call the \",\"thought\":true}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"fragments its whether message reads subtask \",\"thought\":true}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"the budget \",\"thought\":true}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"comment can \",\"thought\":true}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"window kanban each \",\"thought\":true}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"agent\",\"thought\":true}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"stream the the can and a \\n\\n\"}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"## Tool\\n\\n that fragments \"}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"reasoning its \"}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"the \\n\\n## And\\n\\n column \"}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"from tool stream \"}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"reads \\n\\n## \"}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"Json\\n\\n loop stream while \"}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"a the stream and \"}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"reason stop that provider \"}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"fragments request reason\"}]},\"index\":0}],\"modelVersion\":\"synth-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[]},\"finishReason\":\"STOP\",\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":120,\"candidatesTokenCount\":70,\"totalTokenCount\":190},\"modelVersion\":\"synth-1\"}\n\n"
+            }
+        }
+    ],
+    "expected": {
+        "text": "stream the the can and a \n\n## Tool\n\n that fragments reasoning its the \n\n## And\n\n column from tool stream reads \n\n## Json\n\n loop stream while a the stream and reason stop that provider fragments request reason",
+        "reasoning": "to tool stop usage decide finish and each finish a token builds token board loop request reads while a column request request that window call the fragments its whether message reads subtask the budget comment can window kanban each agent",
+        "text_deltas": 10,
+        "reasoning_deltas": 11,
+        "tool_input_deltas": 0,
+        "tool_calls": [],
+        "finish": "stop",
+        "raw_finish": "STOP",
+        "usage": {
+            "prompt": 120,
+            "completion": 70,
+            "total": 190,
+            "reasoning": null
+        },
+        "text_sha256": "9d6813d745274f92800626cc21a5cf86ab6493b957fbd2e59e63f22e2c1a48c9"
+    }
+}
