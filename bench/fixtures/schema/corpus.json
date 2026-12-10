@@ -1,6 +1,25 @@
 {
     "format": "php-agents-bench/1",
     "schemas": {
+        "additional-items": {
+            "type": "object",
+            "properties": {
+                "pair": {
+                    "type": "array",
+                    "items": [
+                        {
+                            "type": "string"
+                        }
+                    ],
+                    "additionalItems": {
+                        "type": "integer"
+                    }
+                },
+                "additionalItems": {
+                    "type": "string"
+                }
+            }
+        },
         "additional-properties-schema": {
             "type": "object",
             "properties": {
@@ -40,6 +59,43 @@
             "required": [
                 "rows"
             ]
+        },
+        "non-string-enum": {
+            "type": "object",
+            "properties": {
+                "level": {
+                    "type": "integer",
+                    "enum": [
+                        1,
+                        2,
+                        3
+                    ]
+                },
+                "flag": {
+                    "type": [
+                        "boolean",
+                        "null"
+                    ],
+                    "enum": [
+                        true,
+                        false,
+                        null
+                    ]
+                },
+                "mode": {
+                    "type": "string",
+                    "enum": [
+                        "fast",
+                        "slow"
+                    ]
+                },
+                "mixed": {
+                    "enum": [
+                        "a",
+                        1
+                    ]
+                }
+            }
         },
         "numeric-enum": {
             "type": "object",
@@ -3036,6 +3092,65 @@
         }
     },
     "expected": {
+        "additional-items": {
+            "repair": {
+                "type": "object",
+                "properties": {
+                    "pair": {
+                        "type": "array",
+                        "items": [
+                            {
+                                "type": "string"
+                            }
+                        ],
+                        "additionalItems": {
+                            "type": "integer"
+                        }
+                    },
+                    "additionalItems": {
+                        "type": "string"
+                    }
+                }
+            },
+            "strict": {
+                "type": "object",
+                "properties": {
+                    "pair": {
+                        "anyOf": [
+                            {
+                                "type": "array",
+                                "items": [
+                                    {
+                                        "type": "string"
+                                    }
+                                ],
+                                "additionalItems": {
+                                    "type": "integer"
+                                }
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "additionalItems": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    }
+                },
+                "additionalProperties": false,
+                "required": [
+                    "pair",
+                    "additionalItems"
+                ]
+            }
+        },
         "additional-properties-schema": {
             "repair": {
                 "type": "object",
@@ -3159,6 +3274,117 @@
                     "rows"
                 ],
                 "additionalProperties": false
+            }
+        },
+        "non-string-enum": {
+            "repair": {
+                "type": "object",
+                "properties": {
+                    "level": {
+                        "type": "integer",
+                        "enum": [
+                            1,
+                            2,
+                            3
+                        ]
+                    },
+                    "flag": {
+                        "type": [
+                            "boolean",
+                            "null"
+                        ],
+                        "enum": [
+                            true,
+                            false,
+                            null
+                        ]
+                    },
+                    "mode": {
+                        "type": "string",
+                        "enum": [
+                            "fast",
+                            "slow"
+                        ]
+                    },
+                    "mixed": {
+                        "enum": [
+                            "a",
+                            1
+                        ]
+                    }
+                }
+            },
+            "strict": {
+                "type": "object",
+                "properties": {
+                    "level": {
+                        "anyOf": [
+                            {
+                                "type": "integer",
+                                "enum": [
+                                    1,
+                                    2,
+                                    3
+                                ]
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "flag": {
+                        "anyOf": [
+                            {
+                                "type": [
+                                    "boolean",
+                                    "null"
+                                ],
+                                "enum": [
+                                    true,
+                                    false,
+                                    null
+                                ]
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "mode": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "enum": [
+                                    "fast",
+                                    "slow"
+                                ]
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "mixed": {
+                        "anyOf": [
+                            {
+                                "enum": [
+                                    "a",
+                                    1
+                                ]
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    }
+                },
+                "additionalProperties": false,
+                "required": [
+                    "level",
+                    "flag",
+                    "mode",
+                    "mixed"
+                ]
             }
         },
         "numeric-enum": {

@@ -46,7 +46,7 @@ chunkings.
 - Stream goldens: concatenated text and reasoning, delta counts, tool calls with decoded arguments, finish reason
   and usage. Agent goldens: final content, iterations, finish reason, a hash of each tool result, and a hash of each
   request body the agent sent (the message-serialisation golden).
-- Recorded fixtures come from a local qwen3.5:9b on Ollama; there is no Gemini-compatible local server, so Gemini
+- Fixtures match php-agents `v0.24.2`: recorded and regenerated on that tag. Recorded fixtures come from a local qwen3.5:9b on Ollama; there is no Gemini-compatible local server, so Gemini
   fixtures are synthetic. Synthetic streams send tool arguments in fragments, as hosted vendors do.
 - The token counter is the heuristic one: `yethee/tiktoken-php` is a suggestion, not installed.
 
