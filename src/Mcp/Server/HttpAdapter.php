@@ -53,7 +53,14 @@ final readonly class HttpAdapter
 
         $version = $headers['mcp-protocol-version'] ?? null;
         if ($version !== null && !in_array($version, Protocol::VERSIONS, true)) {
-            return $this->respond($started, 'invalid', 400, $plainText, 'Unsupported protocol version.', $user);
+            return $this->respond(
+                $started,
+                'invalid',
+                400,
+                ['Content-Type' => 'application/json'],
+                json_encode(self::unsupportedVersion($body, $version), JSON_THROW_ON_ERROR),
+                $user,
+            );
         }
 
         $headerMethod = $headers['mcp-method'] ?? null;
@@ -105,6 +112,32 @@ final readonly class HttpAdapter
 
         // The server uses the same result for missing tools and tools outside the active profile.
         return ($result['content'][0]['text'] ?? null) === Server::UNKNOWN_TOOL ? 'denied' : 'tool_error';
+    }
+
+    /**
+     * The 2026-07-28 UnsupportedProtocolVersionError. `requested` is echoed only when it is date-shaped,
+     * so free header text is never reflected.
+     *
+     * @return array<string, mixed>
+     */
+    private static function unsupportedVersion(string $body, string $requested): array
+    {
+        $message = json_decode($body);
+        $id = $message instanceof \stdClass ? ($message->id ?? null) : null;
+        if (!is_int($id) && !is_string($id) && !(is_float($id) && is_finite($id))) {
+            $id = null;
+        }
+
+        $data = ['supported' => Protocol::VERSIONS];
+        if (preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $requested) === 1) {
+            $data['requested'] = $requested;
+        }
+
+        return [
+            'jsonrpc' => '2.0',
+            'id' => $id,
+            'error' => ['code' => -32022, 'message' => 'Unsupported protocol version', 'data' => $data],
+        ];
     }
 
     /** @return array<string, mixed>|null */

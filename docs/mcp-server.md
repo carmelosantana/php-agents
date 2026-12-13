@@ -5,6 +5,19 @@
 `initialize` to negotiate a version. Each HTTP request carries its own
 credentials, and the server keeps no session state between requests.
 
+The `server/discover` result follows 2026-07-28: `resultType: "complete"`,
+`supportedVersions`, `capabilities`, `ttlMs` (five minutes), `cacheScope:
+"private"`, and the server's name and version under
+`_meta["io.modelcontextprotocol/serverInfo"]` (also kept as top-level
+`serverInfo`). A request whose `MCP-Protocol-Version` header names a version
+outside `supportedVersions` gets HTTP 400 with a JSON-RPC `-32022` error whose
+`data.supported` lists the versions; `data.requested` echoes the header only
+when it is date-shaped.
+
+Not yet 2026-07-28: other results carry no `resultType`, `tools/list` carries no
+`ttlMs` or `cacheScope`, and per-request `_meta` is not required. Clients that
+fall back to `initialize` are unaffected.
+
 The entire component lives under `src/Mcp/Server/`. It requires PHP 8.4 and
 `ext-json` and has no Composer package dependencies or imports from the rest of
 php-agents.

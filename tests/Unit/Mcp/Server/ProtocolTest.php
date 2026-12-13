@@ -41,7 +41,7 @@ it('negotiates the initialize protocol version over HTTP', function (string $req
     'unknown version' => ['2099-01-01', '2026-07-28'],
 ]);
 
-// Mutation: require initialize before discovery, or drop a version or metadata field.
+// Mutation: require initialize before discovery, drop a version or metadata field, or drop resultType, ttlMs or cacheScope.
 it('discovers both protocol eras on the first request', function (): void {
     [$status, , $body] = protocolAdapter()->handle(
         'POST',
@@ -58,9 +58,13 @@ it('discovers both protocol eras on the first request', function (): void {
             'jsonrpc' => '2.0',
             'id' => 1,
             'result' => [
+                'resultType' => 'complete',
                 'supportedVersions' => ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26'],
                 'capabilities' => ['tools' => ['listChanged' => false]],
                 'serverInfo' => ['name' => 'test-mcp', 'version' => '1.2.3'],
+                'ttlMs' => 300000,
+                'cacheScope' => 'private',
+                '_meta' => ['io.modelcontextprotocol/serverInfo' => ['name' => 'test-mcp', 'version' => '1.2.3']],
             ],
         ]);
 });
@@ -98,3 +102,39 @@ it('rejects invalid protocol headers before invoking a tool', function (string $
     // Mutation: skip comparing the name header to params.name.
     'mismatched name' => ['mCp-NaMe', 'mismatched-name-sentinel'],
 ]);
+
+it('answers an unsupported protocol version with a JSON-RPC -32022 error', function (string $requested, ?string $echoed): void {
+    [$status, $headers, $body] = protocolAdapter()->handle(
+        'POST',
+        ['Authorization' => 'Bearer tester:credential-sentinel', 'MCP-Protocol-Version' => $requested],
+        '{"jsonrpc":"2.0","id":7,"method":"tools/list"}',
+    );
+    $error = ['code' => -32022, 'message' => 'Unsupported protocol version', 'data' => [
+        'supported' => ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26'],
+    ]];
+    if ($echoed !== null) {
+        $error['data']['requested'] = $echoed;
+    }
+
+    expect($status)->toBe(400)
+        ->and($headers['Content-Type'])->toBe('application/json')
+        ->and(json_decode($body, true, flags: JSON_THROW_ON_ERROR))->toEqual(['jsonrpc' => '2.0', 'id' => 7, 'error' => $error]);
+})->with([
+    // Mutation: send the plain-text 400, or drop data.supported.
+    'dated version' => ['1900-01-01', '1900-01-01'],
+    // Mutation: reflect arbitrary header text into the response.
+    'free text' => ['unsupported-version-sentinel', null],
+]);
+
+// Mutation: read the id from the header instead of the body, or fail on an unparsable body.
+it('answers -32022 with a null id when the body is not a request', function (): void {
+    [$status, , $body] = protocolAdapter()->handle(
+        'POST',
+        ['Authorization' => 'Bearer tester:credential-sentinel', 'MCP-Protocol-Version' => '1900-01-01'],
+        'not json',
+    );
+
+    expect($status)->toBe(400)
+        ->and(json_decode($body, true, flags: JSON_THROW_ON_ERROR)['id'])->toBeNull()
+        ->and(json_decode($body, true, flags: JSON_THROW_ON_ERROR)['error']['code'])->toBe(-32022);
+});
