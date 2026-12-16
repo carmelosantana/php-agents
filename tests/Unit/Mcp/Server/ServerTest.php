@@ -360,3 +360,16 @@ it('contains encoding failures in the finished tool reply', function (\Closure $
         ['type' => 'array'],
     ],
 ]);
+
+it('uses request metadata for an empty modern tool list without changing the next request', function (): void {
+    $server = new Server(new ToolRegistry());
+    $params = ['_meta' => ['io.modelcontextprotocol/protocolVersion' => '2026-07-28']];
+
+    $result = mcpDispatch($server, 'tools/list', $params)['result'];
+
+    expect($result['tools'])->toBe([])
+        ->and($result['resultType'])->toBe('complete')
+        ->and($result['ttlMs'])->toBe(0)
+        ->and($result['cacheScope'])->toBe('private')
+        ->and(mcpDispatch($server, 'tools/list')['result'])->toBe(['tools' => []]);
+});

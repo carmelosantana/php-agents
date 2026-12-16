@@ -79,15 +79,29 @@ final readonly class Server
                 '_meta' => ['io.modelcontextprotocol/serverInfo' => $this->metadata()['serverInfo']],
             ]),
             'ping' => $this->result($id, new \stdClass()),
-            'tools/list' => $this->result($id, [
-                'tools' => array_map(
-                    static fn (Tool $tool): array => $tool->definition(),
-                    $this->registry->forProfile($ctx->profile)->list(),
-                ),
-            ]),
+            'tools/list' => $this->result($id, $this->listTools((array) $params, $ctx)),
             'tools/call' => $this->callTool($id, $params, $ctx),
             default => $this->error($id, -32601, 'Method not found'),
         };
+    }
+
+    /**
+     * @param array<array-key, mixed> $params
+     * @return array<string, mixed>
+     */
+    private function listTools(array $params, CallContext $ctx): array
+    {
+        $tools = array_map(
+            static fn (Tool $tool): array => $tool->definition(),
+            $this->registry->forProfile($ctx->profile)->list(),
+        );
+        $meta = (array) ($params['_meta'] ?? []);
+        $version = $meta['io.modelcontextprotocol/protocolVersion'] ?? $ctx->transportVersion;
+        if ($version !== '2026-07-28') {
+            return ['tools' => $tools];
+        }
+
+        return ['resultType' => 'complete', 'tools' => $tools, 'ttlMs' => 0, 'cacheScope' => 'private'];
     }
 
     /** @return array<string, mixed> */

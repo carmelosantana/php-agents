@@ -78,7 +78,7 @@ final readonly class HttpAdapter
             return $this->respond($started, 'invalid', 400, $plainText, 'Mcp-Name must match the requested tool.', $user);
         }
 
-        $reply = $this->server->dispatchJson($body, new CallContext($user, $this->profile));
+        $reply = $this->server->dispatchJson($body, new CallContext($user, $this->profile, $version));
         $tool = $this->onRequest === null ? null : self::eventToolName($requestName);
         if ($reply === null) {
             return $this->respond($started, 'ok', 202, [], '', $user, $tool);
