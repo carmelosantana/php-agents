@@ -10,5 +10,6 @@ final readonly class CallContext
     public function __construct(
         public array $user,
         public string $profile,
+        public ?string $transportVersion = null,
     ) {}
 }

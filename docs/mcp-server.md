@@ -14,13 +14,38 @@ outside `supportedVersions` gets HTTP 400 with a JSON-RPC `-32022` error whose
 `data.supported` lists the versions; `data.requested` echoes the header only
 when it is date-shaped.
 
-Not yet 2026-07-28: other results carry no `resultType`, `tools/list` carries no
-`ttlMs` or `cacheScope`, and per-request `_meta` is not required. Clients that
-fall back to `initialize` are unaffected.
-
 The entire component lives under `src/Mcp/Server/`. It requires PHP 8.4 and
 `ext-json` and has no Composer package dependencies or imports from the rest of
 php-agents.
+
+## Tool discovery and deferred loading
+
+`server/discover` describes the server's capabilities. Clients can go straight
+to [`tools/list`](https://modelcontextprotocol.io/specification/2026-07-28/server/tools#listing-tools)
+to get the definitions available on the route, in registration order, without
+aliases. They invoke a selected tool with `tools/call`.
+
+For 2026-07-28, even an empty list has `resultType: "complete"`, `ttlMs: 0`
+and `cacheScope: "private"` alongside `tools`. The
+[cache hints](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching)
+mark the list immediately stale and forbid sharing it across authorization
+contexts. The five-minute TTL applies only to `server/discover`.
+The server reads `params._meta["io.modelcontextprotocol/protocolVersion"]`
+and falls back to the `MCP-Protocol-Version` header when absent. Older and
+unversioned requests still receive just `tools`. The server accepts requests
+without `_meta`, and other results such as `tools/call` still omit `resultType`.
+
+Deferred loading is a client choice about which schemas enter the model's
+context. A client can search the catalog locally and supply selected schemas
+on demand. Setting `hot` adds the vendor-specific `anthropic/alwaysLoad` hint
+to a tool's `_meta`. It leaves the list and access rules unchanged.
+
+In php-agents, `McpClient::listTools()` reads all pages and discards per-tool
+`_meta` and list cache hints. On first use, `McpToolkit::tools()` or
+`McpToolkit::definition()` builds the full set of fingerprint-approved tools
+and keeps it for the life of that toolkit. There is no built-in catalog search,
+per-tool deferred loading or TTL-based refresh. Create a new toolkit to
+refresh the list or switch authorization contexts.
 
 ## Wire an HTTP route
 
@@ -89,6 +114,9 @@ $adapter = new HttpAdapter($server, $authenticator, profile: 'core');
 | `HttpAdapter` | `maxBodyBytes` | `1_048_576` | A larger request body gets HTTP 413 `Request body too large.` |
 | `HttpAdapter` | `onRequest` | `null` | Request outcome callback ([Log request outcomes](#log-request-outcomes)) |
 | `HttpAdapter` | `ip` | `null` | The client IP, passed to `onRequest` |
+| `CallContext` | `user` | — | Authenticated identity from the host |
+| `CallContext` | `profile` | — | Route profile used for listing and calling tools |
+| `CallContext` | `transportVersion` | `null` | Protocol version supplied by the transport, used when request metadata omits it |
 | `Tool` | `name` | — | Tool name |
 | `Tool` | `description` | — | Tool description |
 | `Tool` | `inputSchema` | — | JSON Schema the server validates arguments against |

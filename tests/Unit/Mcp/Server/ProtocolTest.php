@@ -138,3 +138,50 @@ it('answers -32022 with a null id when the body is not a request', function (): 
         ->and(json_decode($body, true, flags: JSON_THROW_ON_ERROR)['id'])->toBeNull()
         ->and(json_decode($body, true, flags: JSON_THROW_ON_ERROR)['error']['code'])->toBe(-32022);
 });
+
+// Mutation: reuse the discovery TTL, expose another profile, or drop per-tool metadata.
+it('lists a private, immediately stale catalog for 2026-07-28', function (array $headers, array $params): void {
+    $registry = new ToolRegistry();
+    $visible = new Tool('read', 'Read', ['type' => 'object'], fn () => true, profiles: ['full'], hot: true);
+    $registry->add($visible);
+    $registry->add(new Tool('hidden', 'Hidden', ['type' => 'object'], fn () => true, profiles: ['other']));
+    $registry->alias('get', 'read');
+
+    [$status, $responseHeaders, $body] = protocolAdapter($registry)->handle(
+        'POST',
+        ['Authorization' => 'Bearer tester:credential-sentinel', 'Mcp-Method' => 'tools/list'] + $headers,
+        json_encode(['jsonrpc' => '2.0', 'id' => 7, 'method' => 'tools/list', 'params' => (object) $params], JSON_THROW_ON_ERROR),
+    );
+
+    expect($status)->toBe(200)
+        ->and($responseHeaders['Cache-Control'])->toBe('no-store')
+        ->and(json_decode($body, true, flags: JSON_THROW_ON_ERROR))->toEqual([
+            'jsonrpc' => '2.0',
+            'id' => 7,
+            'result' => [
+                'resultType' => 'complete',
+                'tools' => [$visible->definition()],
+                'ttlMs' => 0,
+                'cacheScope' => 'private',
+            ],
+        ]);
+})->with([
+    'modern client' => [['MCP-Protocol-Version' => '2026-07-28'], ['_meta' => [
+        'io.modelcontextprotocol/protocolVersion' => '2026-07-28',
+        'io.modelcontextprotocol/clientInfo' => ['name' => 'test', 'version' => '1'],
+        'io.modelcontextprotocol/clientCapabilities' => new stdClass(),
+    ]]],
+    'version header' => [['MCP-Protocol-Version' => '2026-07-28'], []],
+    'request metadata' => [[], ['_meta' => ['io.modelcontextprotocol/protocolVersion' => '2026-07-28']]],
+]);
+
+it('keeps legacy and unversioned tool lists unchanged', function (?string $version): void {
+    $headers = ['Authorization' => 'Bearer tester:credential-sentinel'];
+    if ($version !== null) {
+        $headers['MCP-Protocol-Version'] = $version;
+    }
+    [$status, , $body] = protocolAdapter()->handle('POST', $headers, '{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
+
+    expect($status)->toBe(200)
+        ->and(json_decode($body, true, flags: JSON_THROW_ON_ERROR)['result'])->toBe(['tools' => []]);
+})->with(['2025-11-25', '2025-06-18', '2025-03-26', null]);
