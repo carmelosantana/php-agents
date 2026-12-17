@@ -549,13 +549,13 @@ abstract class AbstractAgent implements AgentInterface
                             $event = new ToolInputDelta($event->index, $start->id, $event->delta);
                         }
                         $this->notify('agent.tool_input_delta', $event);
-                        if ($event->index === $donePreviewIndex) {
-                            $previewDelta = $donePreview?->push($event->delta) ?? '';
+                        if ($donePreview !== null && $event->index === $donePreviewIndex) {
+                            $previewDelta = $donePreview->push($event->delta);
                             if ($event->id === '') {
                                 $previewHeld = $previewHeld || $previewDelta !== '';
                             } elseif ($previewHeld) {
                                 $previewHeld = false;
-                                $this->notify('agent.done_delta', new DonePreview($event->id, $donePreview?->text() ?? ''));
+                                $this->notify('agent.done_delta', new DonePreview($event->id, $donePreview->text()));
                             } elseif ($previewDelta !== '') {
                                 $this->notify('agent.done_delta', new DonePreview($event->id, $previewDelta));
                             }
@@ -600,9 +600,9 @@ abstract class AbstractAgent implements AgentInterface
                             if ($identity->id !== $start->id || $identity->name !== $start->name) {
                                 $startedCalls[$event->index] = $identity;
                             }
-                            if ($event->index === $donePreviewIndex && $previewHeld) {
+                            if ($donePreview !== null && $event->index === $donePreviewIndex && $previewHeld) {
                                 $previewHeld = false;
-                                $this->notify('agent.done_delta', new DonePreview($event->id, $donePreview?->text() ?? ''));
+                                $this->notify('agent.done_delta', new DonePreview($event->id, $donePreview->text()));
                             }
                         }
                         $endedCalls[$event->index] = $event;
