@@ -12,7 +12,7 @@
     "require": {
         "php": "^8.4",
         "ext-mbstring": "*",
-        "symfony/http-client": "^7.0 || ^8.0",
+        "symfony/http-client": "^7.4.27 || ~8.1.15 || ^8.2.2",
         "psr/log": "^3.0"
     },
     "suggest": {
@@ -38,6 +38,11 @@
         "optimize-autoloader": true,
         "preferred-install": "dist",
         "sort-packages": true,
+        "policy": {
+            "cooldown": {
+                "period": "1 day"
+            }
+        },
         "allow-plugins": {
             "pestphp/pest-plugin": true
         }
