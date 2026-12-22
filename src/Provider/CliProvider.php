@@ -7,12 +7,10 @@ namespace CarmeloSantana\PHPAgents\Provider;
 use CarmeloSantana\PHPAgents\Contract\CliRuntimeInterface;
 use CarmeloSantana\PHPAgents\Contract\CliVendorAdapterInterface;
 use CarmeloSantana\PHPAgents\Contract\ProviderInterface;
-use CarmeloSantana\PHPAgents\Contract\UsageListener;
 use CarmeloSantana\PHPAgents\Contract\UsageReporting;
 use CarmeloSantana\PHPAgents\Enum\ProviderFinishReason;
 use CarmeloSantana\PHPAgents\Exception\ProviderException;
 use CarmeloSantana\PHPAgents\Provider\Cli\ClaudeCliVendorAdapter;
-use CarmeloSantana\PHPAgents\Provider\Cli\CliProcessChunk;
 use CarmeloSantana\PHPAgents\Provider\Cli\CliProcessRequest;
 use CarmeloSantana\PHPAgents\Provider\Cli\CodexCliVendorAdapter;
 use CarmeloSantana\PHPAgents\Provider\Stream\Finish;
@@ -34,7 +32,7 @@ use Psr\Log\LoggerInterface;
  * lives in an injected CliVendorAdapterInterface; the process execution lives
  * in an injected CliRuntimeInterface. This keeps the provider reusable across
  * every CLI vendor (claude, codex, grok, ...) and keeps php-agents free of any
- * concrete subprocess dependency — the host supplies the runtime.
+ * third-party subprocess dependency. Hosts can supply their own runtime.
  *
  * It sends no HTTP request, so of $requestLimits only these apply:
  *   - maxResponseBytes caps the process's stdout: streamEvents() stops reading the process
@@ -48,7 +46,7 @@ use Psr\Log\LoggerInterface;
  */
 final class CliProvider implements ProviderInterface, UsageReporting
 {
-    private ?UsageListener $usageListener = null;
+    use Internal\ProviderSettings;
 
     public function __construct(
         private string $model,
@@ -56,37 +54,13 @@ final class CliProvider implements ProviderInterface, UsageReporting
         private readonly CliRuntimeInterface $runtime,
         private RequestLimits $requestLimits = new RequestLimits(),
         private readonly ?LoggerInterface $logger = null,
+        private readonly bool $hostTools = false,
     ) {}
-
-    public function withUsageListener(UsageListener $listener): static
-    {
-        $clone = clone $this;
-        $clone->usageListener = $listener;
-
-        return $clone;
-    }
-
-    /**
-     * Return a copy whose later calls use $limits; of them only maxResponseBytes and the
-     * tool-argument caps apply.
-     * The original keeps its limits.
-     */
-    public function withRequestLimits(RequestLimits $limits): static
-    {
-        $clone = clone $this;
-        $clone->requestLimits = $limits;
-
-        return $clone;
-    }
-
-    public function requestLimits(): RequestLimits
-    {
-        return $this->requestLimits;
-    }
 
     public function chat(array $messages, array $tools = [], array $options = []): Response
     {
         $operation = $this->usageOperation($options, 'chat');
+        $turn = $this->toolTurn($messages, $tools, $options);
         $request = $this->adapter->buildRequest($messages, $tools, $options, $this->model, false);
 
         $response = null;
@@ -96,14 +70,31 @@ final class CliProvider implements ProviderInterface, UsageReporting
         $start = (int) hrtime(true);
         try {
             $response = $this->adapterChat($request, $processFailed);
-            $response = $this->limitToolCalls($response);
+            $response = $turn?->decode($response, $this->requestLimits) ?? $this->limitToolCalls($response);
             $reason = $response->finishReason;
             $complete = true;
 
             return $response;
         } finally {
-            $this->reportUsage($operation, $start, $response?->model, $response?->usage, $reason, $processFailed, $complete);
+            $this->reportCliUsage($operation, $start, $response?->model, $response?->usage, $reason, $processFailed, $complete);
         }
+    }
+
+    /**
+     * @param \CarmeloSantana\PHPAgents\Contract\MessageInterface[] $messages
+     * @param \CarmeloSantana\PHPAgents\Contract\ToolInterface[] $tools
+     * @param array<string, mixed> $options
+     */
+    private function toolTurn(array &$messages, array $tools, array &$options): ?Cli\ToolTurn
+    {
+        if (!$this->hostTools || !$tools || isset($options['json_schema'])) {
+            return null;
+        }
+        $turn = new Cli\ToolTurn($tools);
+        $messages[] = $turn->prompt();
+        $options['json_schema'] = $turn->schema();
+
+        return $turn;
     }
 
     private function limitToolCalls(Response $response): Response
@@ -165,7 +156,8 @@ final class CliProvider implements ProviderInterface, UsageReporting
     public function streamEvents(array $messages, array $tools = [], array $options = []): iterable
     {
         $operation = $this->usageOperation($options, 'stream');
-        $stream = $this->adapter->isStreamingSupported();
+        $turn = $this->toolTurn($messages, $tools, $options);
+        $stream = $turn === null && $this->adapter->isStreamingSupported();
         $request = $this->adapter->buildRequest($messages, $tools, $options, $this->model, $stream);
 
         $reason = ProviderFinishReason::Stop;
@@ -181,6 +173,7 @@ final class CliProvider implements ProviderInterface, UsageReporting
         try {
             $responses = $this->adapterResponses($request, $stream);
             foreach ($responses as $response) {
+                $response = $turn?->decode($response, $this->requestLimits) ?? $response;
                 $usage = $response->usage ?? $usage;
                 $model = $response->model !== '' ? $response->model : $model;
                 $contentBlocks = $response->contentBlocks !== [] ? $response->contentBlocks : $contentBlocks;
@@ -226,7 +219,7 @@ final class CliProvider implements ProviderInterface, UsageReporting
             $complete = $sawError || $processFailed ? false : $sawEndMarker;
             $finish = new Finish($reason, '', $usage, $model, $contentBlocks, complete: $complete);
         } finally {
-            $this->reportUsage(
+            $this->reportCliUsage(
                 $operation,
                 $start,
                 $model,
@@ -271,19 +264,6 @@ final class CliProvider implements ProviderInterface, UsageReporting
         return $this->runtime->isAvailable($this->adapter->binaryName());
     }
 
-    public function getModel(): string
-    {
-        return $this->model;
-    }
-
-    public function withModel(string $model): static
-    {
-        $clone = clone $this;
-        $clone->model = $model;
-
-        return $clone;
-    }
-
     /** @param array<string, mixed> $options */
     private function usageOperation(array &$options, string $default): string
     {
@@ -293,7 +273,7 @@ final class CliProvider implements ProviderInterface, UsageReporting
         return $operation === 'structured' ? 'structured' : $default;
     }
 
-    private function reportUsage(
+    private function reportCliUsage(
         string $operation,
         int $start,
         ?string $model,
@@ -321,15 +301,7 @@ final class CliProvider implements ProviderInterface, UsageReporting
             complete: $complete,
         );
 
-        try {
-            $this->usageListener->onUsage($report);
-        } catch (\Throwable $e) {
-            try {
-                $this->logger?->warning('Usage listener failed.', ['exception_class' => $e::class]);
-            } catch (\Throwable) {
-                // Logging is best-effort so inference outcomes are preserved.
-            }
-        }
+        $this->reportUsage($report);
     }
 
     /**
@@ -361,7 +333,9 @@ final class CliProvider implements ProviderInterface, UsageReporting
         $carry = [];
         $sawError = false;
         $sawLast = false;
-        $sawEndMarker = null;
+        $known = $this->adapter instanceof ClaudeCliVendorAdapter
+            || $this->adapter instanceof CodexCliVendorAdapter
+            || $this->adapter instanceof Cli\MuseCliVendorAdapter;
         $outputBytes = 0;
 
         foreach ($this->runtime->stream($request) as $chunk) {
@@ -377,43 +351,12 @@ final class CliProvider implements ProviderInterface, UsageReporting
                 $processFailed = $chunk->exitCode !== 0;
             }
 
-            if ($sawEndMarker !== true) {
-                $sawEndMarker = $this->hasEndMarker($chunk, $carry['buffer'] ?? null);
-            }
-
             $response = $this->adapter->parseChunk($chunk, $this->model, $carry);
             if ($response !== null) {
                 yield $response;
             }
         }
 
-        return [$sawError, !$sawLast || $processFailed, $sawEndMarker];
-    }
-
-    private function hasEndMarker(CliProcessChunk $chunk, mixed $buffer): ?bool
-    {
-        $endEvent = match (true) {
-            $this->adapter instanceof ClaudeCliVendorAdapter => 'result',
-            $this->adapter instanceof CodexCliVendorAdapter => 'turn.completed',
-            default => null,
-        };
-        if ($endEvent === null) {
-            return null;
-        }
-
-        // The adapter keeps an unfinished NDJSON line in its carry and flushes it on the final chunk.
-        $lines = explode("\n", (is_string($buffer) ? $buffer : '') . $chunk->content);
-        if (!$chunk->isLast) {
-            array_pop($lines);
-        }
-
-        foreach ($lines as $line) {
-            $event = json_decode(trim($line), true);
-            if (is_array($event) && ($event['type'] ?? null) === $endEvent) {
-                return true;
-            }
-        }
-
-        return false;
+        return [$sawError, !$sawLast || $processFailed, $known ? ($carry['completed'] ?? false) : null];
     }
 }

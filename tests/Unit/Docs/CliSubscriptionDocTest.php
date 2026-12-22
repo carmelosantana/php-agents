@@ -32,10 +32,12 @@ test('the 0.24.0 upgrade notes cover :dataset', function (string $needle) {
     'Codex stream completion' => ['`turn.completed`'],
 ]);
 
-test('the provider docs say binary applies only to claude-cli and codex-cli reads no variable', function () {
+test('the provider docs cover native runtime routes and executable overrides', function () {
     $providers = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/PROVIDERS.md');
 
     expect($providers)
         ->toContain('`llama-cpp`, `claude-cli` and `codex-cli` read no variable.')
-        ->toContain('`binary` applies to `claude-cli` only');
+        ->toContain('`binary` selects the executable', 'NativeCliRuntime', 'claude-subscription/sonnet', 'muse-cli/', 'ollama-cloud/')
+        ->and(file_get_contents(dirname(__DIR__, 3) . '/examples/subscriptions.php'))
+        ->toContain('ProviderFactory::fromModelString', 'streamEvents(', 'StructuredOutput::extract');
 });

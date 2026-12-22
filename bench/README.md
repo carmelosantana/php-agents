@@ -58,3 +58,30 @@ php bench/run.php --filter='^sse\.' --repeats=3           # host PHP, a subset
 php bench/generate.php                                    # rebuild synthetic fixtures and goldens
 BENCH_BASE_URL=http://<host>:11434/v1 BENCH_MODEL=qwen3.5:9b php bench/record.php   # re-record
 ```
+
+## Live provider evals
+
+These calls use real quota. Choose a route explicitly. The CPU benchmark and test suite stay offline.
+
+```sh
+php bench/eval.php claude-subscription/sonnet 3
+php bench/eval.php codex-cli/gpt-6.3-astra 3 15000 stream
+php bench/eval.php muse-cli/muse-wonder-1.0 3
+php bench/eval.php ollama-cloud/glm-5.4 3
+php examples/subscriptions.php muse-cli/muse-wonder-1.0 models
+php examples/subscriptions.php claude-subscription/sonnet schema
+```
+
+Arguments after the route are repetitions (1–20), p95 budget in milliseconds (0 disables it)
+and an optional single case. Each full repetition uses up to five requests. Chat and stream
+share an arithmetic control. Stream also checks the terminal marker. Schema requires an exact
+integer object. Tool checks the function and arguments, then asks for a value available only
+from the local callback. The harness executes only that fixed lookup.
+
+Keep the JSONL output from a known-good revision. Compare the same model, CLI version,
+account and OS. Set the third argument to your acceptable p95 for the selected case.
+The runner reports first-text latency for streams, total latency, availability, correct
+counts and exception classes. Per-request records include model, tokens, finish reason and completion status when available. A tie or a minority of correct samples fails the case, as
+does exceeding the latency budget. Exit 1 means a case failed, 2 means invalid arguments.
+Transport errors count against success and are separate from wrong answers. Use more
+samples before drawing performance conclusions from a noisy service.

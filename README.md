@@ -77,7 +77,8 @@ new OpenAICompatibleProvider(model: 'meta-llama/llama-3.1-70b-instruct',        
 
 All classes live in `CarmeloSantana\PHPAgents\Provider`. Every provider supports chat, streaming,
 tool calls, structured output and image input; the [feature matrix](docs/PROVIDERS.md#provider-feature-matrix),
-`LlamaServerProvider` and the Claude Code CLI provider are in [Providers](docs/PROVIDERS.md).
+`LlamaServerProvider` and signed-in Claude, Codex and Muse CLIs are covered in [Providers](docs/PROVIDERS.md#cli-subscription-providers).
+Try `php examples/subscriptions.php claude-subscription/sonnet stream` after signing in.
 
 ## Tools and toolkits
 

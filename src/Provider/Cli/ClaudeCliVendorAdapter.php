@@ -7,10 +7,8 @@ namespace CarmeloSantana\PHPAgents\Provider\Cli;
 use CarmeloSantana\PHPAgents\Config\ModelDefinition;
 use CarmeloSantana\PHPAgents\Contract\CliRuntimeInterface;
 use CarmeloSantana\PHPAgents\Contract\CliVendorAdapterInterface;
-use CarmeloSantana\PHPAgents\Contract\MessageInterface;
 use CarmeloSantana\PHPAgents\Enum\ModelCapability;
 use CarmeloSantana\PHPAgents\Enum\ProviderFinishReason;
-use CarmeloSantana\PHPAgents\Enum\Role;
 use CarmeloSantana\PHPAgents\Exception\CliAuthException;
 use CarmeloSantana\PHPAgents\Exception\PlanLimitException;
 use CarmeloSantana\PHPAgents\Provider\Response;
@@ -51,7 +49,8 @@ final class ClaudeCliVendorAdapter implements CliVendorAdapterInterface
         string $model,
         bool $stream,
     ): CliProcessRequest {
-        [$systemPrompt, $prompt] = $this->flattenConversation($messages);
+        $systemPrompt = '';
+        $prompt = CliProtocol::prompt($messages, $systemPrompt);
 
         $arguments = [
             '-p',
@@ -110,6 +109,10 @@ final class ClaudeCliVendorAdapter implements CliVendorAdapterInterface
             throw $this->classifyError(is_string($data['result'] ?? null) ? $data['result'] : '');
         }
 
+        if ($this->subscription && !$result->isSuccess()) {
+            throw $this->classifyError($result->stderr);
+        }
+
         if (!$result->isSuccess() && !is_array($data)) {
             throw new \RuntimeException(sprintf(
                 'claude CLI exited with code %d: %s',
@@ -124,6 +127,9 @@ final class ClaudeCliVendorAdapter implements CliVendorAdapterInterface
 
         $content = is_string($data['result'] ?? null) ? $data['result'] : '';
         if (is_array($data['structured_output'] ?? null)) {
+            if (($data['stop_reason'] ?? null) === 'tool_use') {
+                $data['stop_reason'] = 'end_turn';
+            }
             $content = json_encode($data['structured_output'], JSON_THROW_ON_ERROR);
         }
 
@@ -139,41 +145,24 @@ final class ClaudeCliVendorAdapter implements CliVendorAdapterInterface
 
     public function parseChunk(CliProcessChunk $chunk, string $model, array &$carry): ?Response
     {
-        // The CLI emits NDJSON: accumulate raw bytes and emit a Response per
-        // complete line so partial lines that span chunk boundaries are handled.
-        $buffer = (string) ($carry['buffer'] ?? '');
-        $buffer .= $chunk->content;
-
         $responses = [];
-
-        while (($newline = strpos($buffer, "\n")) !== false) {
-            $line = substr($buffer, 0, $newline);
-            $buffer = substr($buffer, $newline + 1);
-
-            $response = $this->parseEventLine($line, $model, $carry);
+        foreach (CliProtocol::events($chunk, $carry) as $event) {
+            $response = match ($event['type'] ?? '') {
+                'stream_event' => $this->parseStreamEvent($event, $model, $carry),
+                'assistant' => $this->parseAssistantEvent($event, $model, $carry),
+                'result' => $this->parseResultEvent($event, $model, $carry),
+                default => null,
+            };
             if ($response !== null) {
                 $responses[] = $response;
             }
         }
 
-        // Flush a trailing line with no newline on the final chunk.
-        if ($chunk->isLast && trim($buffer) !== '') {
-            $response = $this->parseEventLine($buffer, $model, $carry);
-            if ($response !== null) {
-                $responses[] = $response;
-            }
-            $buffer = '';
+        if ($this->subscription && $chunk->isLast && $chunk->exitCode !== 0) {
+            throw $this->classifyError($chunk->error ?? '');
         }
 
-        $carry['buffer'] = $buffer;
-
-        if ($responses === []) {
-            return null;
-        }
-
-        // parseChunk returns at most one Response per call; merge text and keep
-        // the last finish reason/usage seen across the lines in this fragment.
-        return $this->mergeResponses($responses, $model);
+        return $responses === [] ? null : $this->mergeResponses($responses, $model);
     }
 
     public function isStreamingSupported(): bool
@@ -218,117 +207,6 @@ final class ClaudeCliVendorAdapter implements CliVendorAdapterInterface
     }
 
     /**
-     * Split messages into a system prompt and a flattened transcript prompt.
-     *
-     * @param MessageInterface[] $messages
-     * @return array{0: string, 1: string}
-     */
-    private function flattenConversation(array $messages): array
-    {
-        $systemPrompt = '';
-        $lines = [];
-
-        foreach ($messages as $message) {
-            if ($message->role() === Role::System) {
-                $systemPrompt = $this->stringifyContent($message->content());
-                continue;
-            }
-
-            $lines[] = $this->renderMessage($message);
-        }
-
-        return [$systemPrompt, implode("\n\n", array_filter($lines, static fn(string $l): bool => $l !== ''))];
-    }
-
-    private function renderMessage(MessageInterface $message): string
-    {
-        $text = $this->stringifyContent($message->content());
-
-        return match ($message->role()) {
-            Role::Assistant => $this->renderAssistant($message, $text),
-            Role::Tool => $this->renderToolResult($message, $text),
-            default => $text !== '' ? "User: {$text}" : '',
-        };
-    }
-
-    private function renderAssistant(MessageInterface $message, string $text): string
-    {
-        $parts = [];
-        if ($text !== '') {
-            $parts[] = "Assistant: {$text}";
-        }
-
-        foreach ($message->toolCalls() as $toolCall) {
-            $args = json_encode($toolCall->arguments, JSON_UNESCAPED_SLASHES);
-            $parts[] = sprintf('Assistant called tool %s with %s', $toolCall->name, $args !== false ? $args : '{}');
-        }
-
-        return implode("\n", $parts);
-    }
-
-    private function renderToolResult(MessageInterface $message, string $text): string
-    {
-        $id = $message->toolCallId();
-        $label = $id !== null && $id !== '' ? " (call {$id})" : '';
-
-        return sprintf('Tool result%s: %s', $label, $text);
-    }
-
-    /**
-     * @param string|array<array<string, mixed>> $content
-     */
-    private function stringifyContent(string|array $content): string
-    {
-        if (is_string($content)) {
-            return $content;
-        }
-
-        $parts = [];
-        foreach ($content as $block) {
-            if (($block['type'] ?? '') === 'text' && isset($block['text']) && is_string($block['text'])) {
-                $parts[] = $block['text'];
-            }
-        }
-
-        return implode("\n", $parts);
-    }
-
-    /**
-     * Parse one NDJSON line from `--output-format stream-json`.
-     *
-     * The CLI emits (verified against the real binary): `system`/init metadata,
-     * zero or more `stream_event` envelopes carrying Anthropic SSE deltas (only
-     * when `--include-partial-messages` is set), a complete `assistant` message,
-     * and a terminal `result` carrying the full text + usage + stop reason.
-     *
-     * To avoid double-counting we prefer incremental `stream_event` text deltas
-     * when they appear and suppress the duplicate text from the later `assistant`
-     * and `result` events; if no deltas arrived we fall back to the `assistant`
-     * (or `result`) full text so content is never silently dropped.
-     *
-     * @param array<string, mixed> $carry
-     */
-    private function parseEventLine(string $line, string $model, array &$carry): ?Response
-    {
-        $line = trim($line);
-        if ($line === '') {
-            return null;
-        }
-
-        $event = json_decode($line, true);
-        if (!is_array($event)) {
-            return null;
-        }
-
-        return match ($event['type'] ?? '') {
-            'stream_event' => $this->parseStreamEvent($event, $model, $carry),
-            'assistant' => $this->parseAssistantEvent($event, $model, $carry),
-            'result' => $this->parseResultEvent($event, $model, $carry),
-            default => null,
-        };
-    }
-
-    /**
      * @param array<string, mixed> $event
      * @param array<string, mixed> $carry
      */
@@ -365,7 +243,7 @@ final class ClaudeCliVendorAdapter implements CliVendorAdapterInterface
         // still surface usage if the assistant message carries it.
         $content = ($carry['saw_delta'] ?? false)
             ? ''
-            : $this->stringifyContent(is_array($message['content'] ?? null) ? $message['content'] : []);
+            : CliProtocol::stringifyContent(is_array($message['content'] ?? null) ? $message['content'] : []);
 
         $usage = $this->extractUsage(is_array($message['usage'] ?? null) ? $message['usage'] : null);
 
@@ -395,6 +273,7 @@ final class ClaudeCliVendorAdapter implements CliVendorAdapterInterface
             throw $this->classifyError(is_string($event['result'] ?? null) ? $event['result'] : '');
         }
 
+        $carry['completed'] = true;
         // The result event restates the full text; only use it as a fallback when
         // neither streamed deltas nor the assistant event produced content.
         $content = ($carry['saw_delta'] ?? false) || ($carry['saw_assistant_text'] ?? false)

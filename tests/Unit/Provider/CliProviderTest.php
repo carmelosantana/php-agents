@@ -581,3 +581,22 @@ test('CliProvider caps CLI output at the default maxResponseBytes', function () 
     expect((new CliProvider('sonnet', new ClaudeCliVendorAdapter(), new FakeCliRuntime()))->requestLimits()->maxResponseBytes)
         ->toBe(RequestLimits::DEFAULT_MAX_RESPONSE_BYTES);
 });
+
+test('subscription tool turns produce host calls without executing callbacks or leaking envelope text', function () {
+    $tool = new CarmeloSantana\PHPAgents\Tool\Tool('lookup', 'Lookup', [], fn () => throw new LogicException());
+    $runtime = (new FakeCliRuntime())->withResult(new CliProcessResult(0, '{"stop_reason":"tool_use","structured_output":{"tool":"lookup","arguments":"{}","answer":""}}'));
+    $provider = CarmeloSantana\PHPAgents\Provider\ProviderFactory::fromModelString('claude-subscription/sonnet', cliRuntime: $runtime);
+    $messages = [new UserMessage('check')];
+    $reply = $provider->chat($messages, [$tool]);
+    expect($reply->finishReason)->toBe(ProviderFinishReason::ToolUse)
+        ->and($reply->toolCalls[0]->name)->toBe('lookup')->and($reply->toolCalls[0]->arguments)->toBe([])
+        ->and($runtime->lastRequest->stdin)->toContain('lookup');
+    $events = iterator_to_array($provider->streamEvents($messages, [$tool]));
+    expect($events[0])->toBeInstanceOf(ToolInputStart::class)
+        ->and($events[2])->toBeInstanceOf(ToolInputEnd::class)
+        ->and($events[3]->reason)->toBe(ProviderFinishReason::ToolUse);
+    $runtime->withResult(new CliProcessResult(0, '{"stop_reason":"tool_use","structured_output":{"tool":"other","arguments":"{}","answer":""}}'));
+    expect($provider->chat($messages, [$tool])->finishReason)->toBe(ProviderFinishReason::Error);
+    $runtime->withResult(new CliProcessResult(0, '{"stop_reason":"tool_use","structured_output":{"tool":"","arguments":"{}","answer":"done"}}'));
+    expect($provider->chat($messages, [$tool])->content)->toBe('done');
+});

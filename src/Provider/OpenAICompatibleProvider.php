@@ -451,6 +451,17 @@ class OpenAICompatibleProvider extends AbstractProvider implements StructuredStr
      */
     private function buildPayload(array $messages, array $options, bool $stream): array
     {
+        if ($this->discoveredProviderName === 'ollama-cloud') {
+            $schema = $options['response_format']['json_schema']['schema'] ?? null;
+            if (is_array($schema)) {
+                $messages[] = new \CarmeloSantana\PHPAgents\Message\UserMessage(
+                    'Return only valid JSON conforming exactly to this schema, without extra fields or Markdown: '
+                    . json_encode($schema, JSON_THROW_ON_ERROR),
+                );
+                unset($options['response_format']);
+            }
+        }
+
         return [
             'model' => $this->model,
             ...$options,

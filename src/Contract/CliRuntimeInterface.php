@@ -9,12 +9,8 @@ use CarmeloSantana\PHPAgents\Provider\Cli\CliProcessRequest;
 use CarmeloSantana\PHPAgents\Provider\Cli\CliProcessResult;
 
 /**
- * Host-supplied executor for CLI vendor binaries.
- *
- * php-agents never spawns a process itself — it depends only on symfony/http-client
- * and psr/log. The host application (e.g. Coqui) injects a concrete runtime that
- * knows how to run a binary in its environment, letting the host decide whether
- * execution is blocking or event-loop/Fiber friendly.
+ * Process executor for CLI vendor binaries. Hosts can replace the synchronous
+ * NativeCliRuntime with an event-loop or Fiber implementation.
  */
 interface CliRuntimeInterface
 {

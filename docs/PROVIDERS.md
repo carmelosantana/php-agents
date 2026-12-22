@@ -24,10 +24,10 @@ Providers abstract the differences between LLM APIs. php-agents ships with provi
 `LlamaServerProvider` has the OpenAI Compatible column's features; image input needs a server
 started with a multimodal projector (`--mmproj`).
 
-**CliProvider** (Claude Code and Codex CLIs) runs as a raw chat completion and has a narrower profile:
+**CliProvider** (Claude Code, Codex and Muse CLIs) runs as a raw chat completion and has a narrower profile:
 `chat()`, `stream()`, `streamEvents()`, `structured()`, `models()`, `isAvailable()`, and
-`withModel()` are supported. Native tool calling and image input are **not** in v1 — the host app's
-own toolkits run the tools and prior tool history is folded into the prompt. It does not implement
+`withModel()` are supported. Subscription routes support PHP tool calls through structured decisions.
+Previous tool results are folded into the transcript. Image input is unavailable. It does not implement
 `StructuredStreaming`. See
 [CliProvider (CLI Vendors)](#cliprovider-cli-vendors) below.
 
@@ -581,19 +581,9 @@ The normalization is deterministic (SHA-256 hash-based), so the same conversatio
 
 ## CliProvider (CLI Vendors)
 
-`CliProvider` runs the **Claude Code CLI** (`claude`) or **Codex CLI** (`codex`) as a headless chat
-backend through a host-supplied runtime.
-
-Two seams keep the design open and the library dependency-free:
-
-- **`CliVendorAdapterInterface`** — vendor-specific knowledge: how to turn messages/tools/model into
-  argv + stdin for a given binary, how to parse its stdout into a `Response`/`Usage`, and the model
-  catalog. Each binary has its own adapter.
-- **`CliRuntimeInterface`** — host-supplied process executor. php-agents never calls `proc_open` (it
-  depends only on `symfony/http-client` + `psr/log`); the host injects a runtime that spawns the
-  binary, and lets
-  the host make execution event-loop/Fiber friendly (e.g. Coqui's ReactPHP runtime keeps the REPL
-  spinner alive during a CLI call).
+`CliProvider` runs one headless turn. A `CliVendorAdapterInterface` builds the command and
+parses vendor events. A `CliRuntimeInterface` runs it. For event loops, inject your own
+runtime. The built-in `NativeCliRuntime` uses synchronous PHP process and stream functions.
 
 ```php
 use CarmeloSantana\PHPAgents\Provider\CliProvider;
@@ -631,19 +621,58 @@ aliases (`fable`, `opus`, `sonnet`, `haiku`); any full id works via the model st
 
 ### CLI subscription providers
 
-Inject a `CliRuntimeInterface` into `ProviderFactory` and use a model string such as
-`claude-cli/sonnet` or `codex-cli/gpt-5.5`. The aliases are `claudecli` and `codexcli`.
-Set the boolean `subscription` to `true` in the Claude provider config to enable its subscription
-login. Claude defaults to API-key mode with `--bare`. Codex uses its CLI login for subscription runs.
-The provider config's `binary` applies to `claude-cli` only; `codex-cli` always runs `codex`.
+Choose a trusted route in application configuration. The factory runs signed-in routes
+without additional packages on Linux and macOS when PHP enables `proc_open`.
+
+| Route | Setup | Model list |
+| --- | --- | --- |
+| `claude-subscription/sonnet` | Sign in with Claude Code | Curated aliases |
+| `codex-cli/gpt-6.3-astra` | Run `codex login` | Static suggestions |
+| `muse-cli/muse-wonder-1.0` | Run `muse login` | Live via `muse exec --list-models` |
+| `opencode-go/kimi-k3` | Set `OPENCODE_GO_API_KEY` for [Go](https://opencode.ai/docs/go/#endpoints) | Server catalog |
+| `ollama-cloud/glm-5.4` | Set `OLLAMA_API_KEY` for hosted HTTP | Server catalog |
+
+Model availability depends on the selected account. The provider config's `binary` selects the executable
+for CLI routes. Use absolute paths when a service has a different PATH. The existing
+`claude-cli` route defaults to bare API-key mode and requires an injected runtime.
+Setting `subscription` to true selects the signed-in mode. Aliases `claudecli` and `codexcli` still work.
+
+```php
+use CarmeloSantana\PHPAgents\Provider\Cli\NativeCliRuntime;
+use CarmeloSantana\PHPAgents\Provider\ProviderFactory;
+
+$provider = ProviderFactory::fromModelString('claude-subscription/sonnet');
+$second = ProviderFactory::fromModelString('claude-subscription/sonnet',
+    cliRuntime: new NativeCliRuntime(['CLAUDE_CONFIG_DIR' => $profileDirectory]));
+```
+
+Select the real executable for profiles when a shell wrapper forces a particular account.
+The runtime forwards selected OS and profile variables and omits ambient API keys. Explicit
+runtime environment entries and request overrides are trusted. Check the CLI's own configuration
+for billing choices. No automatic account switching occurs. The runtime defaults to a 600-second
+deadline and 32 MiB of stdout. Set a positive per-call `timeout` in seconds to change the deadline.
+Destroying the stream releases the child and temporary files. The working directory isolates
+request files but does not sandbox the executable. `isAvailable()` checks the executable only.
+
+The three CLI subscription routes ask for one tool decision per turn when given PHP tools.
+The agent validates and executes the call. Tool turns buffer the complete decision, including
+on `streamEvents()`. Supplying a separate `json_schema` selects structured output instead.
+A directly constructed `CliProvider` can opt in with `hostTools: true`. Muse uses an empty
+preset and a private prompt file. Muse output deltas precede `run.terminal.completed`.
+For [Ollama Cloud](https://docs.ollama.com/cloud), schema guidance is prompt-based. Validate
+the decoded result in your application. Local `ollama` continues to use its own server.
+
+Run [the examples](../examples/subscriptions.php) or [live evals](../bench/README.md#live-provider-evals)
+with your own selected model. The [research notes](subscriptions-research.md) describe the
+differences between one-shot calls and persistent T3 sessions.
 
 | Vendor | Subscription argv | Prompt |
 |---|---|---|
 | Claude | `claude -p --tools "" --strict-mcp-config --setting-sources "" --no-session-persistence` with optional `--model <id>` and `--system-prompt <system>`. Chat uses `--output-format json`. Streaming uses `--output-format stream-json --verbose --include-partial-messages`. | The flattened transcript on stdin |
 | Codex | `codex exec --json --ephemeral --skip-git-repo-check -s read-only --ignore-user-config` with optional `-m <model>` and a final `-` argument. | The flattened transcript on stdin. Close stdin after writing the prompt. |
 
-For each subscription run, the runtime sets `CLAUDE_CONFIG_DIR` or `CODEX_HOME` to the acting
-user's private directory and runs with an environment free of API keys. Each user signs in to the
+For multiple accounts, set `CLAUDE_CONFIG_DIR` or `CODEX_HOME` to the acting
+user's private directory and run with an environment free of API keys. Each user signs in to the
 unmodified CLI through its own flow, using `claude auth login --claudeai` or
 `codex login --device-auth` in that same directory. The vendor's plan terms apply. The CLI
 manages its own credentials, and the host scopes each login to its owner's requests without
@@ -684,11 +713,13 @@ a set, non-empty variable wins over the config's `apiKey`:
 |----------|---------------|--------|
 | `OPENAI_API_KEY` | `openai` | `OpenAICompatibleProvider`, or `OpenAIResponsesProvider` for Codex models or `api: openai-responses` |
 | `ANTHROPIC_API_KEY` | `anthropic` | `AnthropicProvider` |
+| `OPENCODE_GO_API_KEY` | `opencode-go` | `OpenAICompatibleProvider` at `https://opencode.ai/inference/go/openai/v1` |
 | `OPENROUTER_API_KEY` | `openrouter` | `OpenAICompatibleProvider` |
 | `XAI_API_KEY` | `xai` | `XAIProvider` |
 | `GEMINI_API_KEY` | `gemini` (`google`) | `GeminiProvider` |
 | `MISTRAL_API_KEY` | `mistral` | `MistralProvider` |
 | `MINIMAX_API_KEY` | `minimax` | `OpenAICompatibleProvider` |
+| `OLLAMA_API_KEY` | `ollama-cloud` | `OpenAICompatibleProvider` at `https://ollama.com/v1` |
 | `OLLAMA_HOST` | `ollama` | `OllamaProvider`, with the base URL `$OLLAMA_HOST/v1` in place of the config's `baseUrl` |
 
 Any other provider name builds an `OpenAICompatibleProvider` that reads `<NAME>_API_KEY` (the name

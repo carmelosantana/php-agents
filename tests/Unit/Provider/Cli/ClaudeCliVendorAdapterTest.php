@@ -100,3 +100,9 @@ test('Claude subscription errors are classified without exposing CLI text', func
     'result' => false,
     'terminal event' => true,
 ]);
+
+test('Claude recognizes a signed-out stream even when the CLI writes only to stderr', function () {
+    $adapter = new ClaudeCliVendorAdapter(subscription: true);
+    $carry = [];
+    $adapter->parseChunk(new CliProcessChunk(isLast: true, exitCode: 1, error: 'Not logged in (private)'), '', $carry);
+})->throws(CliAuthException::class, 'Claude CLI is not signed in');

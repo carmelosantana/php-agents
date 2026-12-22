@@ -412,3 +412,57 @@ test('ollama factory branch ignores invalid reasoningEffort values', function ()
 
     expect($requestPayload)->not->toHaveKey('reasoning_effort');
 });
+
+test('subscription routes select signed-in CLIs with optional runtime overrides', function (string $name, string $binary) {
+    $runtime = (new FakeCliRuntime())->withResult(new CliProcessResult(0, match ($binary) {
+        'muse' => '{"payload_type":"run.terminal.completed","payload":{"text":"ok"}}',
+        'codex' => '{"type":"turn.completed"}',
+        default => '{"type":"result","result":"ok"}',
+    }));
+    $provider = ProviderFactory::fromModelString("$name/example", cliRuntime: $runtime);
+    expect($provider)->toBeInstanceOf(CliProvider::class);
+    $provider->chat([new UserMessage('hi')]);
+    expect($runtime->lastRequest->binary)->toBe($binary)
+        ->and($runtime->lastRequest->arguments)->not->toContain('--bare')
+        ->and(ProviderFactory::fromModelString("$name/example"))->toBeInstanceOf(CliProvider::class);
+})->with([['claude-subscription', 'claude'], ['muse-cli', 'muse'], ['codex-cli', 'codex']]);
+
+test('Ollama Cloud uses the hosted key route independently of the local server', function () {
+    $client = new MockHttpClient(function ($method, $url, $options) {
+        expect($url)->toBe('https://ollama.com/v1/chat/completions')
+            ->and($options['headers'])->toContain('Authorization: Bearer cloud-test');
+        return new MockResponse('{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}');
+    });
+    $key = getenv('OLLAMA_API_KEY');
+    try {
+        putenv('OLLAMA_API_KEY=cloud-test');
+        ProviderFactory::fromModelString('ollama-cloud/glm-5.4', httpClient: $client)->chat([new UserMessage('hi')]);
+    } finally {
+        putenv($key === false ? 'OLLAMA_API_KEY' : 'OLLAMA_API_KEY=' . $key);
+    }
+});
+
+test('Ollama Cloud supplies the requested schema to the model for best-effort JSON', function () {
+    $client = new MockHttpClient(function ($method, $url, $options) {
+        $messages = json_decode($options['body'], true)['messages'];
+        expect(end($messages)['content'])->toContain('additionalProperties', '"sum"');
+        return new MockResponse('{"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}]}');
+    });
+    ProviderFactory::fromModelString('ollama-cloud/glm-5.4', httpClient: $client)
+        ->structured([new UserMessage('add')], '{"type":"object","properties":{"sum":{"type":"integer"}},"additionalProperties":false}');
+});
+
+test('OpenCode Go uses its own subscription endpoint and key', function () {
+    $client = new MockHttpClient(function ($method, $url, $options) {
+        expect($url)->toBe('https://opencode.ai/inference/go/openai/v1/chat/completions')
+            ->and($options['headers'])->toContain('Authorization: Bearer go-test');
+        return new MockResponse('{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}');
+    });
+    $key = getenv('OPENCODE_GO_API_KEY');
+    try {
+        putenv('OPENCODE_GO_API_KEY=go-test');
+        ProviderFactory::fromModelString('opencode-go/kimi-k3', httpClient: $client)->chat([new UserMessage('hi')]);
+    } finally {
+        putenv($key === false ? 'OPENCODE_GO_API_KEY' : 'OPENCODE_GO_API_KEY=' . $key);
+    }
+});
