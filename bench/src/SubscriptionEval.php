@@ -11,7 +11,10 @@ use CarmeloSantana\PHPAgents\Enum\ProviderFinishReason;
 use CarmeloSantana\PHPAgents\Message\AssistantMessage;
 use CarmeloSantana\PHPAgents\Message\ToolResultMessage;
 use CarmeloSantana\PHPAgents\Message\UserMessage;
+use CarmeloSantana\PHPAgents\Provider\Cli\NativeTurn;
+use CarmeloSantana\PHPAgents\Provider\Stream\ApprovalRequest;
 use CarmeloSantana\PHPAgents\Provider\Stream\Finish;
+use CarmeloSantana\PHPAgents\Provider\Stream\NativeToolActivity;
 use CarmeloSantana\PHPAgents\Provider\Stream\TextDelta;
 use CarmeloSantana\PHPAgents\Provider\StructuredOutput;
 use CarmeloSantana\PHPAgents\Provider\UsageReport;
@@ -35,6 +38,58 @@ final class SubscriptionEval
             'p95_ms' => $p95,
             'pass' => $correct * 2 > count($samples) && (!$budgetMs || $p95 <= $budgetMs),
         ];
+    }
+
+    public static function resume(string $route, ?string $binary = null): array
+    {
+        $workspace = sys_get_temp_dir() . '/agents-eval-' . bin2hex(random_bytes(10));
+        $marker = strtoupper(bin2hex(random_bytes(6)));
+        $prompts = [
+            "Remember the code $marker for the next turn. Reply only OK. Do not use tools.",
+            'Repeat only the code from my previous message. Do not use tools.',
+        ];
+        $start = hrtime(true);
+        $elapsed = static fn () => (int) ((hrtime(true) - $start) / 1e6);
+        $first = $error = $id = null;
+        $requests = [];
+        $status = 'wrong';
+        if (!mkdir($workspace, 0700)) {
+            throw new \RuntimeException('Cannot create eval directory.');
+        }
+        try {
+            foreach ($prompts as $index => $prompt) {
+                $turn = new NativeTurn($route, $workspace, $id, binary: $binary);
+                $text = '';
+                $finish = null;
+                foreach ($turn->stream($prompt) as $event) {
+                    if ($event instanceof TextDelta) {
+                        $first ??= $elapsed();
+                        $text .= $event->delta;
+                    } elseif ($event instanceof ApprovalRequest || $event instanceof NativeToolActivity) {
+                        $turn->interrupt();
+                    } elseif ($event instanceof Finish) {
+                        $finish = $event;
+                    }
+                }
+                $requests[] = ['model' => $finish->model, 'tokens' => $finish->usage?->totalTokens,
+                    'finish' => $finish->reason->value, 'complete' => $finish->complete];
+                if (!$finish->complete || $finish->reason !== ProviderFinishReason::Stop || !$turn->sessionId
+                    || ($id !== null && $turn->sessionId !== $id) || trim($text) !== ($index ? $marker : 'OK')) {
+                    break;
+                }
+                $id = $turn->sessionId;
+                if ($index === 1) {
+                    $status = 'pass';
+                }
+            }
+        } catch (\Throwable $e) {
+            $error = $e::class;
+            $status = 'error';
+        } finally {
+            @rmdir($workspace);
+        }
+
+        return ['status' => $status, 'ms' => $elapsed(), 'first_ms' => $first, 'error' => $error, 'requests' => $requests];
     }
 
     public static function sample(ProviderInterface $provider, string $case): array

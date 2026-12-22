@@ -27,3 +27,31 @@ test('eval records actual model, usage and termination without response or promp
         ['model' => 'resolved', 'tokens' => 5, 'finish' => 'stop', 'complete' => true],
     ]);
 });
+
+test('resume eval verifies fresh recall across processes and never prints the marker or session', function () {
+    $binary = tempnam(sys_get_temp_dir(), 'test-eval-');
+    try {
+        file_put_contents($binary, '#!' . PHP_BINARY . "\n<?php\n" . <<<'CODE'
+            $prompt = json_decode(fgets(STDIN), true)['message']['content'];
+            $resume = array_search('--resume', $argv, true);
+            if ($resume === false) {
+                if (!preg_match('/\b[A-F0-9]{12}\b/', $prompt, $m)) exit(15);
+                $id = 'private-' . $m[0];
+                $reply = 'OK';
+            } else {
+                $id = $argv[$resume + 1];
+                $reply = substr($id, 8);
+                if (str_contains($prompt, $reply)) exit(16);
+            }
+            echo json_encode(['type' => 'result', 'session_id' => $id, 'stop_reason' => 'end_turn',
+                'result' => $reply, 'usage' => ['input_tokens' => 2, 'output_tokens' => 1]]) . "\n";
+            CODE);
+        chmod($binary, 0700);
+        $sample = SubscriptionEval::resume('claude-subscription/sonnet', $binary);
+        expect($sample['status'])->toBe('pass')
+            ->and(array_column($sample['requests'], 'tokens'))->toBe([3, 3])
+            ->and(json_encode($sample))->not->toContain('private-')->not->toMatch('/[A-F0-9]{12}/');
+    } finally {
+        unlink($binary);
+    }
+});

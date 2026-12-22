@@ -85,3 +85,17 @@ counts and exception classes. Per-request records include model, tokens, finish 
 does exceeding the latency budget. Exit 1 means a case failed, 2 means invalid arguments.
 Transport errors count against success and are separate from wrong answers. Use more
 samples before drawing performance conclusions from a noisy service.
+
+### Native resume
+
+Run `php bench/eval.php codex-cli/gpt-6.3-astra 3 0 resume` with a trusted CLI.
+The same explicit case accepts `claude-subscription/` and `muse-cli/` models.
+Each sample starts a new session in a temporary directory. The first turn must
+acknowledge a random code. A fresh CLI process must then resume the same session
+and recall the code without receiving the transcript or the code in its prompt.
+
+The p95 budget covers both requests, including process startup. First-text time
+starts at the first launch. The report includes both usage records on success.
+Session IDs, codes and response text stay out of the report. The CLI can retain
+the session under its own profile. This case requests interruption on tool activity.
+It runs only when selected, since native tools inherit the CLI's permissions.
