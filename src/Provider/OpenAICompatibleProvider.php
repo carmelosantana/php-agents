@@ -24,10 +24,11 @@ use CarmeloSantana\PHPAgents\Provider\Stream\ToolInputStart;
 use CarmeloSantana\PHPAgents\Tool\ToolCall;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
-use Symfony\Contracts\HttpClient\ResponseInterface;
 
 class OpenAICompatibleProvider extends AbstractProvider implements StructuredStreaming
 {
+    use Internal\ReportsHttpUsage;
+
     public function __construct(
         string $model,
         string $baseUrl = 'http://localhost:11434/v1',
@@ -70,7 +71,7 @@ class OpenAICompatibleProvider extends AbstractProvider implements StructuredStr
 
             return $result;
         } finally {
-            $this->reportCompletionUsage(
+            $this->reportHttpUsage(
                 $operation,
                 $start,
                 $response,
@@ -125,7 +126,7 @@ class OpenAICompatibleProvider extends AbstractProvider implements StructuredStr
             foreach (self::cancelOnAbandon($response, $this->readStreamEvents($parser, $usage, $responseId)) as $event) {
                 if ($event instanceof Finish) {
                     $finished = true;
-                    $this->reportCompletionUsage($operation, $start, $response, $responseId, $event->model, $event->usage, $event->reason, $event->complete);
+                    $this->reportHttpUsage($operation, $start, $response, $responseId, $event->model, $event->usage, $event->reason, $event->complete);
                 }
 
                 yield $event;
@@ -139,59 +140,9 @@ class OpenAICompatibleProvider extends AbstractProvider implements StructuredStr
                         // Skip malformed usage and preserve any original stream exception.
                     }
                 }
-                $this->reportCompletionUsage($operation, $start, $response, $responseId, null, $usage, ProviderFinishReason::Error, false);
+                $this->reportHttpUsage($operation, $start, $response, $responseId, null, $usage, ProviderFinishReason::Error, false);
             }
         }
-    }
-
-    private function reportCompletionUsage(
-        string $operation,
-        int $start,
-        ?ResponseInterface $response,
-        mixed $responseId,
-        ?string $model,
-        ?Usage $usage,
-        ProviderFinishReason $reason,
-        ?bool $complete,
-    ): void {
-        $durationMs = $this->elapsedMs($start);
-        $requestedModel = $this->getModel();
-        $failed = self::finishedFailed($reason);
-        $this->reportUsage(new UsageReport(
-            operation: $operation,
-            provider: (new \ReflectionClass($this))->getShortName(),
-            requestedModel: $requestedModel,
-            model: !$failed && $model !== null && $model !== '' ? $model : $requestedModel,
-            usage: $usage,
-            requestId: $this->completionRequestId($response),
-            responseId: is_string($responseId) ? $responseId : null,
-            finishReason: $reason,
-            durationMs: $durationMs,
-            failed: $failed,
-            complete: $complete,
-        ));
-    }
-
-    private function completionRequestId(?ResponseInterface $response): ?string
-    {
-        if ($this instanceof OllamaProvider || $this instanceof LlamaServerProvider) {
-            return null;
-        }
-
-        // Read received headers without advancing the response or masking an inference error.
-        try {
-            $headers = $response?->getInfo('response_headers');
-        } catch (\Throwable) {
-            return null;
-        }
-
-        foreach (is_array($headers) ? array_reverse($headers) : [] as $header) {
-            if (is_string($header) && stripos($header, 'x-request-id:') === 0) {
-                return trim(substr($header, strlen('x-request-id:')));
-            }
-        }
-
-        return null;
     }
 
     private function usageAfterParseFailure(mixed $usage): ?Usage

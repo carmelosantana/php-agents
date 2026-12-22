@@ -32,6 +32,8 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 
 final class AnthropicProvider extends AbstractProvider implements StructuredStreaming
 {
+    use Internal\ReportsHttpUsage;
+
     private const MODELS_MAX_PAGES = 10;
     private const MODELS_MAX_PAGE_BYTES = 2_097_152;
     private const MODELS_MAX_COUNT = 5_000;
@@ -121,7 +123,7 @@ final class AnthropicProvider extends AbstractProvider implements StructuredStre
                 is_array($result) => ProviderFinishReason::Stop,
                 default => ProviderFinishReason::Error,
             };
-            $this->reportMessageUsage(
+            $this->reportHttpUsage(
                 $operation,
                 $start,
                 $response,
@@ -132,52 +134,6 @@ final class AnthropicProvider extends AbstractProvider implements StructuredStre
                 $result === null ? null : true,
             );
         }
-    }
-
-    private function reportMessageUsage(
-        string $operation,
-        int $start,
-        ?ResponseInterface $response,
-        mixed $responseId,
-        mixed $model,
-        ?Usage $usage,
-        ProviderFinishReason $reason,
-        ?bool $complete,
-    ): void {
-        $durationMs = $this->elapsedMs($start);
-        $failed = self::finishedFailed($reason);
-        $requestedModel = $this->getModel();
-        $this->reportUsage(new UsageReport(
-            operation: $operation,
-            provider: 'AnthropicProvider',
-            requestedModel: $requestedModel,
-            model: !$failed && is_string($model) ? $model : $requestedModel,
-            usage: $usage,
-            requestId: $this->messageRequestId($response),
-            responseId: is_string($responseId) ? $responseId : null,
-            finishReason: $reason,
-            durationMs: $durationMs,
-            failed: $failed,
-            complete: $complete,
-        ));
-    }
-
-    private function messageRequestId(?ResponseInterface $response): ?string
-    {
-        // Transport info can be read even if streaming stopped before the headers arrived.
-        try {
-            $headers = $response?->getInfo('response_headers');
-        } catch (\Throwable) {
-            return null;
-        }
-
-        foreach (is_array($headers) ? array_reverse($headers) : [] as $header) {
-            if (is_string($header) && stripos($header, 'request-id:') === 0) {
-                return trim(substr($header, strlen('request-id:')));
-            }
-        }
-
-        return null;
     }
 
     private function usageForReport(mixed $usage): ?Usage
@@ -251,7 +207,7 @@ final class AnthropicProvider extends AbstractProvider implements StructuredStre
                 }
             }
 
-            $this->reportMessageUsage(
+            $this->reportHttpUsage(
                 $operation,
                 $start,
                 $response,

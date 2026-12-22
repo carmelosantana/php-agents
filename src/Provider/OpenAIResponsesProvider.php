@@ -25,7 +25,6 @@ use CarmeloSantana\PHPAgents\Provider\Stream\ToolInputStart;
 use CarmeloSantana\PHPAgents\Tool\ToolCall;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
-use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
  * Provider for OpenAI's Responses API (/v1/responses).
@@ -43,6 +42,8 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  */
 final class OpenAIResponsesProvider extends AbstractProvider implements StructuredStreaming
 {
+    use Internal\ReportsHttpUsage;
+
     public function __construct(
         string $model,
         string $baseUrl = 'https://api.openai.com/v1',
@@ -110,7 +111,7 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
             foreach (self::cancelOnAbandon($response, $this->readStreamEvents($parser, $responseId, $usage, $documentCall)) as $event) {
                 if ($event instanceof Finish) {
                     $finished = true;
-                    $this->reportResponseUsage($operation, $start, $response, $responseId, $event->model, $event->usage ?? $usage, $event->reason, $event->complete);
+                    $this->reportHttpUsage($operation, $start, $response, $responseId, $event->model, $event->usage ?? $usage, $event->reason, $event->complete);
                 }
 
                 yield $event;
@@ -121,7 +122,7 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
                     $responseData = is_array($payload['response'] ?? null) ? $payload['response'] : [];
                     $usage = $this->usageForReport($responseData) ?? $usage;
                 }
-                $this->reportResponseUsage($operation, $start, $response, $responseId, null, $usage, ProviderFinishReason::Error, false);
+                $this->reportHttpUsage($operation, $start, $response, $responseId, null, $usage, ProviderFinishReason::Error, false);
             }
         }
     }
@@ -502,7 +503,7 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
 
             return $result;
         } finally {
-            $this->reportResponseUsage(
+            $this->reportHttpUsage(
                 $operation,
                 $start,
                 $response,
@@ -513,52 +514,6 @@ final class OpenAIResponsesProvider extends AbstractProvider implements Structur
                 $complete,
             );
         }
-    }
-
-    private function reportResponseUsage(
-        string $operation,
-        int $start,
-        ?ResponseInterface $response,
-        mixed $responseId,
-        mixed $model,
-        ?Usage $usage,
-        ProviderFinishReason $reason,
-        ?bool $complete,
-    ): void {
-        $durationMs = $this->elapsedMs($start);
-        $requestedModel = $this->getModel();
-        $failed = self::finishedFailed($reason);
-        $this->reportUsage(new UsageReport(
-            operation: $operation,
-            provider: 'OpenAIResponsesProvider',
-            requestedModel: $requestedModel,
-            model: !$failed && is_string($model) && $model !== '' ? $model : $requestedModel,
-            usage: $usage,
-            requestId: $this->responseRequestId($response),
-            responseId: is_string($responseId) ? $responseId : null,
-            finishReason: $reason,
-            durationMs: $durationMs,
-            failed: $failed,
-            complete: $complete,
-        ));
-    }
-
-    private function responseRequestId(?ResponseInterface $response): ?string
-    {
-        // Read received headers without advancing or throwing on the HTTP response.
-        try {
-            $headers = $response?->getInfo('response_headers');
-        } catch (\Throwable) {
-            return null;
-        }
-
-        foreach (is_array($headers) ? array_reverse($headers) : [] as $header) {
-            if (is_string($header) && stripos($header, 'x-request-id:') === 0) {
-                return trim(substr($header, strlen('x-request-id:')));
-            }
-        }
-
-        return null;
     }
 
     /** @param array<mixed> $data */

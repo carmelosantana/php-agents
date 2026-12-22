@@ -7,7 +7,6 @@ namespace CarmeloSantana\PHPAgents\Provider;
 use CarmeloSantana\PHPAgents\Contract\MessageInterface;
 use CarmeloSantana\PHPAgents\Contract\ProviderInterface;
 use CarmeloSantana\PHPAgents\Contract\ToolInterface;
-use CarmeloSantana\PHPAgents\Contract\UsageListener;
 use CarmeloSantana\PHPAgents\Contract\UsageReporting;
 use CarmeloSantana\PHPAgents\Enum\ProviderFinishReason;
 use CarmeloSantana\PHPAgents\Exception\ProviderException;
@@ -22,6 +21,8 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 
 abstract class AbstractProvider implements ProviderInterface, UsageReporting
 {
+    use Internal\ProviderSettings;
+
     protected const int OPENAI_MAX_TOOLS = 128;
 
     protected string $model;
@@ -29,8 +30,6 @@ abstract class AbstractProvider implements ProviderInterface, UsageReporting
     protected string $apiKey;
     protected HttpClientInterface $httpClient;
     protected ?LoggerInterface $logger;
-
-    private ?UsageListener $usageListener = null;
 
     /** Time, size and redirect limits that every request of this provider passes through apply(). */
     protected RequestLimits $requestLimits;
@@ -48,56 +47,6 @@ abstract class AbstractProvider implements ProviderInterface, UsageReporting
         $this->httpClient = $httpClient ?? HttpClient::create();
         $this->logger = $logger;
         $this->requestLimits = new RequestLimits();
-    }
-
-    public function getModel(): string
-    {
-        return $this->model;
-    }
-
-    public function withModel(string $model): static
-    {
-        $clone = clone $this;
-        $clone->model = $model;
-
-        return $clone;
-    }
-
-    /**
-     * Return a copy whose later requests use $limits. The original keeps its limits.
-     */
-    public function withRequestLimits(RequestLimits $limits): static
-    {
-        $clone = clone $this;
-        $clone->requestLimits = $limits;
-
-        return $clone;
-    }
-
-    public function requestLimits(): RequestLimits
-    {
-        return $this->requestLimits;
-    }
-
-    public function withUsageListener(UsageListener $listener): static
-    {
-        $clone = clone $this;
-        $clone->usageListener = $listener;
-
-        return $clone;
-    }
-
-    protected function reportUsage(UsageReport $report): void
-    {
-        try {
-            $this->usageListener?->onUsage($report);
-        } catch (\Throwable $e) {
-            try {
-                $this->logger?->warning('Usage listener failed.', ['exception_class' => $e::class]);
-            } catch (\Throwable) {
-                // Logging is best-effort so inference outcomes are preserved.
-            }
-        }
     }
 
     /** @param array<string, mixed> $options */

@@ -43,6 +43,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 final class GeminiProvider extends AbstractProvider implements StructuredStreaming
 {
+    use Internal\ReportsHttpUsage;
+
     /** JSON Schema keywords unsupported by Gemini. */
     private const UNSUPPORTED_KEYWORDS = [
         'additionalProperties',
@@ -121,9 +123,10 @@ final class GeminiProvider extends AbstractProvider implements StructuredStreami
 
             return $result;
         } finally {
-            $this->reportGenerationUsage(
+            $this->reportHttpUsage(
                 $operation,
                 $start,
+                null,
                 $data['responseId'] ?? null,
                 $data['modelVersion'] ?? null,
                 $result === null ? $this->usageAfterParseFailure($data) : $result->usage,
@@ -180,9 +183,10 @@ final class GeminiProvider extends AbstractProvider implements StructuredStreami
                 }
             }
 
-            $this->reportGenerationUsage(
+            $this->reportHttpUsage(
                 $operation,
                 $start,
+                null,
                 $responseId,
                 $modelVersion,
                 $finish === null ? $usage : $finish->usage,
@@ -194,32 +198,6 @@ final class GeminiProvider extends AbstractProvider implements StructuredStreami
         if ($finish !== null) {
             yield $finish;
         }
-    }
-
-    private function reportGenerationUsage(
-        string $operation,
-        int $start,
-        mixed $responseId,
-        mixed $modelVersion,
-        ?Usage $usage,
-        ProviderFinishReason $reason,
-        ?bool $complete,
-    ): void {
-        $failed = self::finishedFailed($reason);
-        $requestedModel = $this->getModel();
-        $this->reportUsage(new UsageReport(
-            operation: $operation,
-            provider: 'GeminiProvider',
-            requestedModel: $requestedModel,
-            model: !$failed && is_string($modelVersion) && $modelVersion !== '' ? $modelVersion : $requestedModel,
-            usage: $usage,
-            requestId: null,
-            responseId: is_string($responseId) ? $responseId : null,
-            finishReason: $reason,
-            durationMs: $this->elapsedMs($start),
-            failed: $failed,
-            complete: $complete,
-        ));
     }
 
     /**
