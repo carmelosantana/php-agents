@@ -37,7 +37,9 @@ The workflow installs: `mbstring`, `curl`, `xml`. These cover the requirements f
 
 ### Caching
 
-Composer dependencies are cached by PHP version using the `actions/cache` action. The cache key hashes `composer.json` (not a lockfile — php-agents is a library and does not commit `composer.lock`).
+Tag builds skip shared caches and audit both the test and production dependency trees. Checkouts discard their Git credentials before installation.
+
+In CI, Composer dependencies are cached by PHP version using the `actions/cache` action. The cache key hashes `composer.json` (not a lockfile — php-agents is a library and does not commit `composer.lock`).
 
 ## Branch Protection
 
