@@ -63,6 +63,7 @@ final readonly class McpToolDefinition
     /**
      * @param array<array-key, mixed> $inputSchema
      * @param array<array-key, mixed> $annotations
+     * @param array<array-key, mixed> $meta Host-only _meta, outside the tool approval fingerprint.
      */
     public function __construct(
         public string $name,
@@ -70,6 +71,7 @@ final readonly class McpToolDefinition
         public array $inputSchema,
         public array $annotations = [],
         public ?string $title = null,
+        public array $meta = [],
     ) {}
 
     public function fingerprint(): string

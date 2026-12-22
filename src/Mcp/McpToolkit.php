@@ -91,6 +91,10 @@ final class McpToolkit implements ToolkitInterface
         $exposed = [];
         $drifted = [];
         foreach ($this->client->listTools() as $definition) {
+            $visibility = $definition->meta['ui']['visibility'] ?? ['model', 'app'];
+            if (!is_array($visibility) || !in_array('model', $visibility, true)) {
+                continue;
+            }
             $pin = $this->allow[$definition->name] ?? null;
             if (!is_string($pin)) {
                 continue;

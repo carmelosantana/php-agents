@@ -120,11 +120,14 @@ final class ResultMapper
         }
 
         $meta = ['content' => $blocks, 'isError' => $isError, 'bytes' => $bytes, 'truncated' => $truncated];
+        if (is_array($result['_meta'] ?? null)) {
+            $meta['_meta'] = $result['_meta'];
+        }
         if (array_key_exists('structuredContent', $result)) {
             $meta['structuredContent'] = $result['structuredContent'];
         }
         if ($redact !== null) {
-            /** @var array{content: array<array-key, mixed>, isError: bool, bytes: int, truncated: bool, structuredContent?: mixed} $meta */
+            /** @var array{content: array<array-key, mixed>, isError: bool, bytes: int, truncated: bool, structuredContent?: mixed, _meta?: array<array-key, mixed>} $meta */
             $meta = self::redactAll($meta, $redact);
         }
 
@@ -142,7 +145,7 @@ final class ResultMapper
      *
      * @param \Closure(string): string $redact
      */
-    private static function redactAll(mixed $value, \Closure $redact): mixed
+    public static function redactAll(mixed $value, \Closure $redact): mixed
     {
         if (is_string($value)) {
             return $redact($value);

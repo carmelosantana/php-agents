@@ -69,3 +69,11 @@ test('the tools guide matches the current release line and providers', function 
         ->and(toolsDoc())->toContain('An `enum` that holds a non-string value is dropped')
         ->and(toolsDoc())->toContain('(mcp-server.md)');
 });
+
+test('the MCP guide documents host resource access and Apps metadata', function () {
+    foreach (['listResources', 'listResourceTemplates', 'readResource'] as $method) {
+        expect(method_exists(\CarmeloSantana\PHPAgents\Mcp\McpClient::class, $method))->toBeTrue()
+            ->and(toolsDoc())->toContain('$client->' . $method . '(');
+    }
+    expect(toolsDoc())->toContain('$tool->meta', "\$result->metadata['mcp']['_meta']", 'apps: true');
+});
