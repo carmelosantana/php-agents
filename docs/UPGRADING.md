@@ -1,5 +1,12 @@
 # Upgrading
 
+## Upgrading to 0.25.0
+
+The [MCP client](TOOLS-AND-TOOLKITS.md#resources-and-mcp-apps) can list and read resources,
+list templates and retain tool metadata. Existing client implementations and tool
+fingerprints stay compatible. The toolkit now omits app-only tools even when pinned.
+Hosts that implement the MCP Apps sandbox and bridge can opt into capability advertisement.
+
 ## Upgrading to 0.24.2
 
 0.24.2 improves OpenAI-compatible stream usage reporting and SSE end-marker handling.

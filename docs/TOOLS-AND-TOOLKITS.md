@@ -454,8 +454,8 @@ See [Run Limits](AGENTS.md#run-limits) for the tool-call caps.
 
 `CarmeloSantana\PHPAgents\Mcp` is a client for remote [Model Context Protocol](https://modelcontextprotocol.io)
 servers over Streamable HTTP. It lists a server's tools (`tools/list`) and calls them
-(`tools/call`), and under 2025-11-25 it also posts the `initialize` and
-`notifications/initialized` handshake those two need. It speaks the 2026-07-28 and the
+(`tools/call`). It also lists resources and templates and reads individual resources.
+Under 2025-11-25 it posts the `initialize` and `notifications/initialized` handshake. It speaks the 2026-07-28 and the
 2025-11-25 revisions and picks between them itself.
 
 To serve your own tools to MCP clients instead, see [Hosting the MCP server](mcp-server.md).
@@ -523,7 +523,7 @@ form instead, so rewriting its description still moves its digest. Inputs that
 `json_decode($body, true)` turns into the same PHP value, such as `{}` and `[]`, hash the
 same; `McpToolDefinition`'s class docblock names more.
 
-For each tool the server lists, `McpToolkit` reads `$allow[$serverName]` and:
+For each model-visible tool the server lists, `McpToolkit` reads `$allow[$serverName]` and:
 
 | The pin | What happens |
 | --- | --- |
@@ -546,6 +546,30 @@ changed between turns is seen at once.
 `definition($exposedName)` returns the live `McpToolDefinition` behind an exposed name, or
 `null`. It and `tools()` share one listing per instance — whichever is called first calls
 `listTools()` — and a listing that throws is not remembered, so the next call lists again.
+
+### Resources and MCP Apps
+
+On the concrete `McpClient`, `$client->listResources()` and `$client->listResourceTemplates()`
+return lists of associative arrays across all pages. Expand templates in the host.
+Use `$client->readResource($uri)` for a known URI, even if it was absent from discovery.
+The client sends it to the configured MCP endpoint. It never opens a local file or
+contacts the URI itself. The returned array includes `contents` with each item's
+`uri`, optional `mimeType`, `text` or base64 `blob`, and any supplied `_meta`.
+The HTTP byte limit applies. No model message is created.
+
+For [MCP Apps](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx),
+read `$tool->meta['ui']['resourceUri']` from a listed definition. Approve the
+`ui://` URI separately. A tool fingerprint does not cover metadata or resource bytes.
+The host can access call metadata at `$result->metadata['mcp']['_meta']` when present.
+Keep it out of prompts. The client applies its tool-result redaction to definition
+metadata and resource data too, so these values may differ from the original bytes.
+
+Only set `apps: true` on `McpServer` when the host supports the Apps bridge,
+validates the returned URI and `text/html;profile=mcp-app` MIME type, and renders
+untrusted HTML in an isolated sandbox with the required content security policy.
+The option advertises that capability and uses a separate session key.
+`McpToolkit` withholds tools whose `_meta.ui.visibility` excludes `model`.
+The host must check app visibility and authorize each call from the view.
 
 ### Sessions
 
@@ -597,8 +621,10 @@ lives only in that `McpClient` instance.
 | `maxResponseBytes` | `1_048_576` | the HTTP response body |
 | `maxResultBytes` | `65_536` | the text a tool result hands the model |
 | `protocolVersion` | `null` | `null` detects; `McpServer::PROTOCOL_2026` or `PROTOCOL_2025` pins |
-| `maxListBytes` | `8_388_608` | the response bodies of one `tools/list` traversal, all pages together (8 MiB) |
+| `maxListBytes` | `8_388_608` | the response bodies of one tool, resource or template list, all pages together (8 MiB) |
 | `maxListTools` | `2_048` | the tools of one `tools/list` traversal, all pages together |
+| `maxListResources` | `2_048` | entries across all pages of one resource or template list |
+| `apps` | `false` | advertise the host's MCP Apps capability |
 
 `listTools()` throws `McpProtocolException` once its pages pass `maxListBytes` or `maxListTools`.
 After a listing fails on a limit, `callTool()` lists again before it calls, under either protocol
@@ -786,6 +812,7 @@ final class StdioMcpClient implements McpClientInterface
                 $t['inputSchema'] ?? [],
                 $t['annotations'] ?? [],
                 $t['title'] ?? null,
+                $t['_meta'] ?? [],
             ),
             $this->session->request('tools/list')['tools'] ?? [],
         );
@@ -926,7 +953,7 @@ my-toolkit/
     "type": "library",
     "require": {
         "php": "^8.4",
-        "carmelosantana/php-agents": "^0.24"
+        "carmelosantana/php-agents": "^0.25"
     },
     "autoload": {
         "psr-4": {

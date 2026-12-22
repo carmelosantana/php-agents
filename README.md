@@ -55,7 +55,7 @@ PHP 8.4+ with `curl`, `json` and `mbstring`.
 | Stream typed data | `$provider->structuredEvents($messages, $schema)`, see [Structured streaming](docs/PROVIDERS.md#structured-streaming) |
 | Track token usage | `$provider->withUsageListener($listener)`, see [Usage listener](docs/PROVIDERS.md#usage-listener) |
 | Cap timeouts and response size | `$provider->withRequestLimits(new RequestLimits(idleTimeout: 120.0))`, see [Request limits](docs/PROVIDERS.md#request-limits) |
-| A remote MCP server's tools | `McpClient` + `McpToolkit` with pinned fingerprints, see [Tools & Toolkits](docs/TOOLS-AND-TOOLKITS.md) |
+| A remote MCP server's tools and resources | `McpClient` for resources and `McpToolkit` for pinned tools, see [Tools & Toolkits](docs/TOOLS-AND-TOOLKITS.md) |
 | Serve your tools over MCP | `Mcp\Server\Server` + `HttpAdapter` behind your own route, see [MCP Server](docs/mcp-server.md) |
 | Pick a provider from config | `ProviderFactory::fromModelString('anthropic/claude-sonnet-5-5')` (reads the key from env) |
 
@@ -96,6 +96,7 @@ parameter types and MCP are in [Tools & Toolkits](docs/TOOLS-AND-TOOLKITS.md).
 | [Providers](docs/PROVIDERS.md) | Feature matrix, streaming, structured output, images |
 | [Tools & Toolkits](docs/TOOLS-AND-TOOLKITS.md) | Parameters, execution policies, MCP client and server |
 | [MCP Server](docs/mcp-server.md) | Hosting and vendoring the stateless HTTP server |
+| [MCP interoperability](docs/mcp-interoperability.md) | Client capabilities, vendor integrations and code execution |
 | [Embeddings & Vector Stores](docs/MEMORY.md) | Embedding providers, similarity search |
 | [Architecture](docs/ARCHITECTURE.md) | Design, diagrams, extension points |
 | [Upgrading](docs/UPGRADING.md) | Breaking changes and migration notes per release |

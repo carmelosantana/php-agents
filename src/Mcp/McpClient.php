@@ -14,12 +14,12 @@ use CarmeloSantana\PHPAgents\Tool\ToolResult;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * An MCP client over Streamable HTTP that lists and calls a server's tools.
+ * An MCP client over Streamable HTTP for tools and resources.
  *
  * Detecting the protocol version (the 2026-07-28 streamable-http §Backward Compatibility
  * procedure): with nothing remembered and no pin, the first request is sent as 2026-07-28,
  * with `MCP-Protocol-Version`, `Mcp-Method`/`Mcp-Name` and `params._meta` (protocol
- * version, `clientCapabilities: {}`, clientInfo). A 400 carrying -32020 or -32021 comes
+ * version, clientCapabilities, clientInfo). A 400 carrying -32020 or -32021 comes
  * from a 2026-07-28 server and becomes an McpRpcException. A 400 carrying -32022 that
  * lists 2026-07-28 is retried once; a -32022 that is not retried falls back to 2025-11-25
  * when it lists 2025-11-25, and is otherwise McpUnsupportedVersionException, so a server
@@ -35,7 +35,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * - absent means complete;
  * - `input_required` carrying only `requestState` is retried with the state echoed back,
  *   at most MAX_INPUT_ROUNDS times;
- * - `inputRequests` is refused, because this client declares no capabilities;
+ * - `inputRequests` is refused, because this client provides no input handlers;
  * - anything else is a protocol error.
  * Under 2026-07-28 a tool whose `x-mcp-header` annotations are invalid is left out of
  * listTools(), and a call sends each annotated argument as `Mcp-Param-*`
@@ -60,8 +60,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * DELETE; the server expires the session.
  *
  * The JSON-RPC methods posted from this file are `initialize` and
- * `notifications/initialized`, from initialize(), and the `tools/list` and `tools/call` that
- * listTools() and callTool() hand to call(). Each goes out through HttpExchange::post(),
+ * `notifications/initialized`, from initialize(), and tool and resource operations. Each goes out through HttpExchange::post(),
  * which is how this class reaches the network.
  *
  * redact() covers results too, not only exception messages: callTool() hands ResultMapper a
@@ -75,7 +74,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 final class McpClient implements McpClientInterface
 {
-    public const CLIENT_VERSION = '0.24.2';
+    public const CLIENT_VERSION = '0.25.0';
 
     private const MAX_PAGES = 100;
 
@@ -128,22 +127,13 @@ final class McpClient implements McpClientInterface
     {
         $tools = [];
         $paramHeaders = [];
-        $cursor = null;
-        $listBytes = 0;
-        for ($page = 0; $page < self::MAX_PAGES; $page++) {
-            [$result, $bodyBytes] = $this->call('tools/list', $cursor === null ? [] : ['cursor' => $cursor]);
-            $listBytes += $bodyBytes;
-            if ($listBytes > $this->server->maxListBytes) {
-                $this->listLimitExceeded = true;
-                throw new McpProtocolException(sprintf('MCP tools/list returned more than %d bytes.', $this->server->maxListBytes));
-            }
-
+        foreach ($this->pages('tools/list') as $result) {
             // Read after call(), which is what settles the version on the first page.
             $modern = $this->session?->protocolVersion === McpServer::PROTOCOL_2026;
             $pageTools = [];
             $remainingTools = $this->server->maxListTools - count($tools);
             foreach (is_array($result['tools'] ?? null) ? $result['tools'] : [] as $raw) {
-                $definition = self::definition($raw);
+                $definition = $this->definition($raw);
                 if ($definition === null) {
                     continue;
                 }
@@ -161,17 +151,71 @@ final class McpClient implements McpClientInterface
                 $pageTools[] = $definition;
             }
             array_push($tools, ...$pageTools);
-            $next = $result['nextCursor'] ?? null;
-            if (!is_string($next) || $next === '') {
-                $this->paramHeaders = $paramHeaders;
-                $this->listLimitExceeded = false;
+        }
+        $this->paramHeaders = $paramHeaders;
+        $this->listLimitExceeded = false;
 
-                return $tools;
+        return $tools;
+    }
+
+    /** @return list<array<array-key, mixed>> */
+    public function listResources(): array
+    {
+        return $this->resourceList('resources/list', 'resources', 'uri');
+    }
+
+    /** @return list<array<array-key, mixed>> */
+    public function listResourceTemplates(): array
+    {
+        return $this->resourceList('resources/templates/list', 'resourceTemplates', 'uriTemplate');
+    }
+
+    /** @return list<array<array-key, mixed>> */
+    private function resourceList(string $method, string $field, string $key): array
+    {
+        $items = [];
+        foreach ($this->pages($method) as $result) {
+            $entries = $result[$field] ?? null;
+            if (!is_array($entries) || !array_is_list($entries)) {
+                throw new McpProtocolException("MCP {$method} returned an invalid list.");
             }
-            $cursor = $next;
+            if (count($items) + count($entries) > $this->server->maxListResources) {
+                throw new McpProtocolException(sprintf('MCP %s returned more than %d entries.', $method, $this->server->maxListResources));
+            }
+            foreach ($entries as $entry) {
+                if (!is_array($entry) || !is_string($entry['name'] ?? null) || $entry['name'] === ''
+                    || !is_string($entry[$key] ?? null) || $entry[$key] === '') {
+                    throw new McpProtocolException("MCP {$method} returned an invalid entry.");
+                }
+                $items[] = $this->redactData($entry);
+            }
         }
 
-        throw new McpProtocolException(sprintf('MCP tools/list returned more than %d pages.', self::MAX_PAGES));
+        return $items;
+    }
+
+    /** @return \Generator<int, array<array-key, mixed>> */
+    private function pages(string $method): \Generator
+    {
+        $cursor = null;
+        $listBytes = 0;
+        for ($page = 0; $page < self::MAX_PAGES; $page++) {
+            [$result, $bodyBytes] = $this->call($method, $cursor === null ? [] : ['cursor' => $cursor]);
+            $listBytes += $bodyBytes;
+            if ($listBytes > $this->server->maxListBytes) {
+                if ($method === 'tools/list') {
+                    $this->listLimitExceeded = true;
+                }
+                throw new McpProtocolException(sprintf('MCP %s returned more than %d bytes.', $method, $this->server->maxListBytes));
+            }
+            yield $result;
+            $cursor = $result['nextCursor'] ?? null;
+            if (!is_string($cursor) || $cursor === '') {
+                return;
+            }
+        }
+
+        throw new McpProtocolException(sprintf('MCP %s returned more than %d pages.', $method, self::MAX_PAGES));
     }
 
     public function callTool(string $name, array $arguments): ToolResult
@@ -180,29 +224,61 @@ final class McpClient implements McpClientInterface
             $this->listTools();
         }
         $params = ['name' => $name, 'arguments' => $arguments === [] ? new \stdClass() : $arguments];
+        return ResultMapper::toToolResult(
+            $this->complete('tools/call', $params, $name, $arguments),
+            $this->server->maxResultBytes,
+            $this->redactText(...),
+        );
+    }
+
+    /**
+     * Return the complete, untrusted resources/read result, including contents and _meta.
+     * The URI is an argument to the configured server. It is never opened locally.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function readResource(string $uri): array
+    {
+        if (trim($uri) === '') {
+            throw new \InvalidArgumentException('MCP resource URI must not be empty.');
+        }
+        $result = $this->redactData($this->complete('resources/read', ['uri' => $uri]));
+        $contents = $result['contents'] ?? null;
+        if (!is_array($contents) || !array_is_list($contents)) {
+            throw new McpProtocolException('MCP resources/read returned invalid contents.');
+        }
+        foreach ($contents as $item) {
+            if (!is_array($item) || !is_string($item['uri'] ?? null) || $item['uri'] === ''
+                || array_key_exists('text', $item) === array_key_exists('blob', $item)
+                || !(is_string($item['text'] ?? null) || (is_string($item['blob'] ?? null) && base64_decode($item['blob'], true) !== false))) {
+                throw new McpProtocolException('MCP resources/read returned an invalid resource.');
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     * @param array<string, mixed> $arguments
+     * @return array<array-key, mixed>
+     */
+    private function complete(string $method, array $params, ?string $toolName = null, array $arguments = []): array
+    {
         for ($round = 0; ; $round++) {
-            [$result] = $this->call('tools/call', $params, $name, $arguments);
+            [$result] = $this->call($method, $params, $toolName, $arguments);
             $type = $result['resultType'] ?? 'complete';
             if ($type === 'complete') {
-                return ResultMapper::toToolResult(
-                    $result,
-                    $this->server->maxResultBytes,
-                    fn(string $text): string => UntrustedText::redactSecrets($this->redact($text)),
-                );
+                return $result;
             }
             if ($type !== 'input_required') {
-                throw new McpProtocolException('MCP tools/call returned an unknown resultType.');
+                throw new McpProtocolException("MCP {$method} returned an unknown resultType.");
             }
-            // The key, not its truthiness: spec §2 step 4 refuses `inputRequests`, and a
-            // server that sends an empty one has still asked. Probed: with !empty() here,
-            // `inputRequests: []` reached the requestState loop and ended as "did not
-            // complete" once the retry budget ran out. The same reading HttpReply gives
-            // `error`/`method`.
             if (array_key_exists('inputRequests', $result)) {
-                throw new McpProtocolException('MCP tools/call asked for client input, which this client does not provide.');
+                throw new McpProtocolException("MCP {$method} asked for client input, which this client does not provide.");
             }
             if (!is_string($result['requestState'] ?? null) || $round >= self::MAX_INPUT_ROUNDS) {
-                throw new McpProtocolException('MCP tools/call did not complete.');
+                throw new McpProtocolException("MCP {$method} did not complete.");
             }
             $params['requestState'] = $result['requestState'];
         }
@@ -300,13 +376,15 @@ final class McpClient implements McpClientInterface
     {
         $params['_meta'] = [
             'io.modelcontextprotocol/protocolVersion' => McpServer::PROTOCOL_2026,
-            'io.modelcontextprotocol/clientCapabilities' => new \stdClass(),
+            'io.modelcontextprotocol/clientCapabilities' => $this->capabilities(),
             'io.modelcontextprotocol/clientInfo' => self::clientInfo(),
         ];
         $headers = ['MCP-Protocol-Version' => McpServer::PROTOCOL_2026, 'Mcp-Method' => $method];
         if ($toolName !== null) {
             $headers['Mcp-Name'] = HeaderValue::encode($toolName);
             $headers += ParamHeaders::headers($this->paramHeaders[$toolName] ?? [], $arguments);
+        } elseif ($method === 'resources/read') {
+            $headers['Mcp-Name'] = HeaderValue::encode($params['uri']);
         }
 
         $retried = false;
@@ -425,7 +503,7 @@ final class McpClient implements McpClientInterface
         $id = $this->nextId++;
         $reply = $this->exchange->post('initialize', self::request($id, 'initialize', [
             'protocolVersion' => McpServer::PROTOCOL_2025,
-            'capabilities' => new \stdClass(),
+            'capabilities' => $this->capabilities(),
             'clientInfo' => self::clientInfo(),
         ]), self::sessionHeaders(null));
         // Held before anything below can throw: a server may publish the id it has just
@@ -518,6 +596,13 @@ final class McpClient implements McpClientInterface
         return $request;
     }
 
+    private function capabilities(): \stdClass
+    {
+        return (object) ($this->server->apps ? [
+            'extensions' => ['io.modelcontextprotocol/ui' => ['mimeTypes' => ['text/html;profile=mcp-app']]],
+        ] : []);
+    }
+
     /** @return array{name: string, version: string} */
     private static function clientInfo(): array
     {
@@ -541,8 +626,8 @@ final class McpClient implements McpClientInterface
      * the key but no error object, and JSON-RPC has no error there to report. The same
      * reading runs in statusError() and sessionExpired().
      *
-     * The resultType arm is 2026-07-28's. `tools/call` is excluded from it because callTool()
-     * reads resultType itself, where `input_required` is a legal answer rather than an error.
+     * The resultType arm is 2026-07-28's. complete() handles `input_required` for
+     * `tools/call` and `resources/read`.
      * Every other method is held to `complete`, under either protocol version: a 2025-11-25
      * server that volunteers another resultType is refused here too.
      *
@@ -565,7 +650,7 @@ final class McpClient implements McpClientInterface
         if (!is_array($result)) {
             throw new McpProtocolException(sprintf('MCP %s returned a malformed response.', $method));
         }
-        if ($method !== 'tools/call' && ($result['resultType'] ?? 'complete') !== 'complete') {
+        if (!in_array($method, ['tools/call', 'resources/read'], true) && ($result['resultType'] ?? 'complete') !== 'complete') {
             throw new McpProtocolException(sprintf('MCP %s returned an unexpected resultType.', $method));
         }
 
@@ -787,7 +872,21 @@ final class McpClient implements McpClientInterface
         return !isset($message['error']) || in_array(self::errorCode($message), self::EXPIRED_SESSION_ERRORS, true);
     }
 
-    private static function definition(mixed $raw): ?McpToolDefinition
+    private function redactText(string $text): string
+    {
+        return UntrustedText::redactSecrets($this->redact($text));
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
+     */
+    private function redactData(array $data): array
+    {
+        return ResultMapper::redactAll($data, $this->redactText(...));
+    }
+
+    private function definition(mixed $raw): ?McpToolDefinition
     {
         if (!is_array($raw) || !is_string($raw['name'] ?? null) || $raw['name'] === '' || !is_array($raw['inputSchema'] ?? null)) {
             return null;
@@ -805,6 +904,7 @@ final class McpClient implements McpClientInterface
             $schema,
             $annotations,
             $title,
+            is_array($raw['_meta'] ?? null) ? $this->redactData($raw['_meta']) : [],
         );
     }
 }
