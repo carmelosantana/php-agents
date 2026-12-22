@@ -695,6 +695,49 @@ and a runtime chunk can contain multiple items. The `turn.completed` event carri
   Its `resetsAt()` returns a Unix timestamp when a reset time is available. The host can use this
   exception to try the user's next provider profile.
 
+### Native turns
+
+Use [the live turn example](../examples/native-turn.php) when the CLI should operate in a
+**trusted workspace**. It can read files, run tools and persist transcripts under the
+selected login. Use the regular provider above for PHP callbacks and host-managed history.
+
+```sh
+workspace=$(mktemp -d)
+php examples/native-turn.php codex-cli/gpt-6.3-astra "$workspace" "Remember JADE. Reply OK."
+php examples/native-turn.php codex-cli/gpt-6.3-astra "$workspace" "Repeat the word." "$session_id"
+```
+
+Set `session_id` to the ID printed on stderr by the first command. Treat IDs and tool
+details as private. Keep the mapping from user, account and workspace to ID in the host.
+Serialize turns on the same ID. Pass only the new prompt on resume. Check an ID belongs
+to the caller before using it. Never accept executable paths or workspace paths from a prompt.
+
+- Construct `CarmeloSantana\PHPAgents\Provider\Cli\NativeTurn` with a route, workspace
+  and optional `resumeId`, `runtime` and `binary`. The runtime accepts the same profile
+  overrides and limits as above. Each instance runs once. Read `$turn->sessionId` after
+  the CLI identifies the session. The library stores no conversation or recovery policy.
+- Iterate `$turn->stream($prompt)`. Render `TextDelta` and read usage and completion
+  from `Finish`. A terminal marker can report failure. Check both `complete` and `reason`.
+  An unexpected disconnect throws. Check vendor state before retrying any interrupted work.
+- Display `NativeToolActivity` as status only. **Never execute it in PHP.** On an
+  `ApprovalRequest`, review the operation and its `details`. Call `$turn->respond($event, allow: false)`
+  to deny or pass true for one approval. Keep the original object in the active worker.
+  A later requirement replaces the old one. An unanswered request can block until timeout.
+- Check for cancellation on events, including idle `Tick` events. Call `$turn->interrupt()`
+  and continue iterating. After two seconds without acknowledgment the runner closes
+  the child and reports incomplete cancellation. Releasing the generator also closes the child.
+  A suspended generator needs to be resumed or released for cleanup.
+
+| Route | Native controls |
+| --- | --- |
+| `codex-cli/` | App server with read-only sandbox, on-request approvals and user review. Command and file change decisions are scoped to one request. |
+| `claude-subscription/` | Stream JSON with default permissions. The CLI sends tool permission requests over stdio. |
+| `muse-cli/` | MSP over stdio with the `:ask-me` profile. Only one-time choices are eligible. Ordinary workspace edits can proceed without prompting. |
+
+The CLI determines which actions require review. Denying every prompt does **not** make
+a workspace read-only. Apply filesystem isolation outside the connector when required.
+The example denies requests and asks for interruption after a minute.
+
 ### Token budgeting
 
 The Claude SDK JSON output reports `usage.input_tokens`, `output_tokens`,

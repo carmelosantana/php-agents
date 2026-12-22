@@ -16,3 +16,4 @@ decision, and its consequences. Plans, specs and work ledgers do not live in thi
 | [0009](0009-mcp-tool-list-version.md) | MCP tool lists use the protocol version of each request |
 | [0010](0010-mcp-resources.md) | MCP resources and Apps metadata belong to the host |
 | [0011](0011-subscription-execution.md) | Signed-in CLI execution and PHP tool ownership |
+| [0012](0012-native-turns.md) | Live vendor turns, approvals and tool ownership |

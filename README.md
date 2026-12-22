@@ -79,6 +79,8 @@ All classes live in `CarmeloSantana\PHPAgents\Provider`. Every provider supports
 tool calls, structured output and image input; the [feature matrix](docs/PROVIDERS.md#provider-feature-matrix),
 `LlamaServerProvider` and signed-in Claude, Codex and Muse CLIs are covered in [Providers](docs/PROVIDERS.md#cli-subscription-providers).
 Try `php examples/subscriptions.php claude-subscription/sonnet stream` after signing in.
+For CLI-executed tools, approval replies, interruption and resume by ID, see
+[native turns](docs/PROVIDERS.md#native-turns).
 
 ## Tools and toolkits
 

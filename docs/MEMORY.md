@@ -2,6 +2,14 @@
 
 php-agents provides embedding providers and vector stores for semantic similarity search. These are framework primitives — your application decides how to integrate them with agent toolkits and storage.
 
+## Host-managed retrieval
+
+The application owns memory, retention and retrieval. It can keep a search index
+alongside its own data or expose a scoped search tool through [MCP](TOOLS-AND-TOOLKITS.md).
+Enforce project and user access before returning results. Pass the selected passages
+as context or tool results. An application using a remote index can skip the local
+vector store and embedding examples below.
+
 ## Architecture
 
 ```mermaid

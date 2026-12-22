@@ -147,12 +147,7 @@ final class ClaudeCliVendorAdapter implements CliVendorAdapterInterface
     {
         $responses = [];
         foreach (CliProtocol::events($chunk, $carry) as $event) {
-            $response = match ($event['type'] ?? '') {
-                'stream_event' => $this->parseStreamEvent($event, $model, $carry),
-                'assistant' => $this->parseAssistantEvent($event, $model, $carry),
-                'result' => $this->parseResultEvent($event, $model, $carry),
-                default => null,
-            };
+            $response = $this->parseEvent($event, $model, $carry);
             if ($response !== null) {
                 $responses[] = $response;
             }
@@ -163,6 +158,21 @@ final class ClaudeCliVendorAdapter implements CliVendorAdapterInterface
         }
 
         return $responses === [] ? null : $this->mergeResponses($responses, $model);
+    }
+
+    /**
+     * @internal
+     * @param array<array-key, mixed> $event
+     * @param array<string, mixed> $carry
+     */
+    public function parseEvent(array $event, string $model, array &$carry): ?Response
+    {
+        return match ($event['type'] ?? '') {
+            'stream_event' => $this->parseStreamEvent($event, $model, $carry),
+            'assistant' => $this->parseAssistantEvent($event, $model, $carry),
+            'result' => $this->parseResultEvent($event, $model, $carry),
+            default => null,
+        };
     }
 
     public function isStreamingSupported(): bool
@@ -356,6 +366,8 @@ final class ClaudeCliVendorAdapter implements CliVendorAdapterInterface
             promptTokens: $input,
             completionTokens: $output,
             totalTokens: $input + $output,
+            cacheReadTokens: isset($usage['cache_read_input_tokens']) ? $this->intValue($usage['cache_read_input_tokens']) : null,
+            cacheWriteTokens: isset($usage['cache_creation_input_tokens']) ? $this->intValue($usage['cache_creation_input_tokens']) : null,
         );
     }
 

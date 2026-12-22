@@ -41,3 +41,12 @@ test('the provider docs cover native runtime routes and executable overrides', f
         ->and(file_get_contents(dirname(__DIR__, 3) . '/examples/subscriptions.php'))
         ->toContain('ProviderFactory::fromModelString', 'streamEvents(', 'StructuredOutput::extract');
 });
+
+test('native turn documentation keeps host approvals separate from PHP tool calls', function () {
+    $root = dirname(__DIR__, 3);
+    expect(file_get_contents("$root/docs/PROVIDERS.md"))
+        ->toContain('NativeTurn', 'NativeToolActivity', 'ApprovalRequest', ':ask-me', 'interrupt()', 'resumeId')
+        ->and(file_get_contents("$root/docs/adr/README.md"))->toContain('0012-native-turns.md')
+        ->and(file_get_contents("$root/examples/native-turn.php"))
+        ->toContain('new NativeTurn(', '->stream(', '->respond(', '->interrupt()', '->sessionId');
+});
