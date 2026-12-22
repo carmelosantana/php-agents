@@ -54,3 +54,25 @@ test('native runtime excludes ambient billing keys and limits output before buff
         putenv($key === false ? 'ANTHROPIC_API_KEY' : 'ANTHROPIC_API_KEY=' . $key);
     }
 });
+
+test('duplex CLI exchanges large frames while draining stderr and leaves the caller workspace intact', function () {
+    $channel = new CarmeloSantana\PHPAgents\Provider\Cli\CliChannel();
+    $channel->send(['prompt' => str_repeat('a', 200000)]);
+    $request = new CliProcessRequest(PHP_BINARY, ['-r', <<<'CODE'
+        fwrite(STDERR, str_repeat('!', 180000));
+        $prompt = json_decode(fgets(STDIN), true)['prompt'];
+        echo json_encode(['length' => strlen($prompt), 'cwd' => getcwd()]) . "\n";
+        echo fgets(STDIN);
+        CODE]);
+    $responses = [];
+    foreach ((new NativeCliRuntime(timeout: 3))->exchange($request, __DIR__, $channel) as $frame) {
+        if ($frame !== null) {
+            $responses[] = json_decode($frame, true, flags: JSON_THROW_ON_ERROR);
+            if (count($responses) === 1) {
+                $channel->send(['ok' => true]);
+            }
+        }
+    }
+    expect($responses)->toBe([['length' => 200000, 'cwd' => __DIR__], ['ok' => true]])
+        ->and(is_dir(__DIR__))->toBeTrue();
+});

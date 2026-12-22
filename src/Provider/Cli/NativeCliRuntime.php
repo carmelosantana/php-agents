@@ -8,7 +8,7 @@ use CarmeloSantana\PHPAgents\Contract\CliRuntimeInterface;
 use CarmeloSantana\PHPAgents\Exception\ProviderException;
 use CarmeloSantana\PHPAgents\Provider\RequestLimits;
 
-/** Synchronous POSIX runner. Each invocation gets its own working directory and environment. */
+/** Synchronous POSIX runner. One-shot calls run in a temporary directory. Live turns use a host workspace. */
 final readonly class NativeCliRuntime implements CliRuntimeInterface
 {
     /** @param array<string, string> $env Explicit per-profile overrides */
@@ -67,6 +67,51 @@ final readonly class NativeCliRuntime implements CliRuntimeInterface
             if (!$input || fwrite($input, $request->stdin) !== strlen($request->stdin) || !rewind($input)) {
                 throw new \RuntimeException('Cannot prepare CLI input.');
             }
+            yield from $this->pump($request, $binary, $dir, $input);
+        } finally {
+            if (isset($input) && is_resource($input)) {
+                fclose($input);
+            }
+            $this->removeDirectory($dir);
+        }
+    }
+
+    /**
+     * @internal
+     * @return iterable<string|null> A JSON line or an idle tick.
+     */
+    public function exchange(CliProcessRequest $request, string $workspace, CliChannel $channel): iterable
+    {
+        $binary = $this->resolve($request->binary) ?? throw new \RuntimeException('CLI executable unavailable.');
+        $line = '';
+        foreach ($this->pump($request, $binary, $workspace, ['pipe', 'r'], $channel) as $chunk) {
+            if ($chunk->isLast) {
+                if ($line !== '' || $chunk->exitCode !== 0) {
+                    throw new \RuntimeException('CLI disconnected unexpectedly.');
+                }
+                return;
+            }
+            if ($chunk->content === '') {
+                yield null;
+                continue;
+            }
+            $parts = explode("\n", $chunk->content);
+            $tail = array_pop($parts);
+            foreach ($parts as $part) {
+                yield $line . $part;
+                $line = '';
+            }
+            $line .= $tail;
+        }
+    }
+
+    /**
+     * @param resource|list<string> $input
+     * @return iterable<CliProcessChunk>
+     */
+    private function pump(CliProcessRequest $request, string $binary, string $dir, mixed $input, ?CliChannel $channel = null): iterable
+    {
+        try {
             $env = array_intersect_key(getenv(), array_flip([
                 'HOME', 'USER', 'LOGNAME', 'PATH', 'LANG', 'LC_ALL', 'TMPDIR', 'XDG_CONFIG_HOME',
                 'XDG_DATA_HOME', 'XDG_RUNTIME_DIR', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'MUSE_HOME',
@@ -84,16 +129,26 @@ final readonly class NativeCliRuntime implements CliRuntimeInterface
             foreach ($pipes as $pipe) {
                 stream_set_blocking($pipe, false);
             }
+            $outputs = [$pipes[1], $pipes[2]];
+            $tickAt = hrtime(true) + 250_000_000;
             do {
                 if (hrtime(true) >= $deadline) {
                     throw new \RuntimeException('CLI timed out.');
                 }
-                $read = array_filter($pipes, static fn ($pipe) => !feof($pipe));
-                $write = $except = null;
-                if (!$read) {
+                $read = array_filter($outputs, static fn ($pipe) => !feof($pipe));
+                $write = $channel?->pending() ? [$pipes[0]] : [];
+                $except = null;
+                if (!$read && !$write) {
                     usleep(10000);
                 } elseif (stream_select($read, $write, $except, 0, 100000) === false) {
                     throw new \RuntimeException('CLI pipe selection failed.');
+                }
+                if ($write) {
+                    $channel?->flush($pipes[0]);
+                }
+                if ($channel && hrtime(true) >= $tickAt) {
+                    yield new CliProcessChunk();
+                    $tickAt = hrtime(true) + 250_000_000;
                 }
                 foreach ($read as $pipe) {
                     $data = fread($pipe, 8192);
@@ -108,6 +163,7 @@ final readonly class NativeCliRuntime implements CliRuntimeInterface
                             throw ProviderException::requestRefused("response exceeded {$this->maxBytes} bytes");
                         }
                         yield new CliProcessChunk($data);
+                        $tickAt = hrtime(true) + 250_000_000;
                     }
                 }
                 $status = proc_get_status($process);
@@ -117,15 +173,17 @@ final readonly class NativeCliRuntime implements CliRuntimeInterface
                 fclose($pipe);
             }
             if (isset($process) && is_resource($process)) {
+                if ($channel) {
+                    // EOF lets the vendor flush its transcript before termination.
+                    for ($i = 0; $i < 20 && proc_get_status($process)['running']; ++$i) {
+                        usleep(10000);
+                    }
+                }
                 if (proc_get_status($process)['running']) {
                     proc_terminate($process, 9);
                 }
                 proc_close($process);
             }
-            if (isset($input) && is_resource($input)) {
-                fclose($input);
-            }
-            $this->removeDirectory($dir);
         }
 
         $code = $status['exitcode'];
