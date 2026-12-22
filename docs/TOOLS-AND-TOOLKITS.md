@@ -953,7 +953,7 @@ my-toolkit/
     "type": "library",
     "require": {
         "php": "^8.4",
-        "carmelosantana/php-agents": "^0.25"
+        "carmelosantana/php-agents": "^0.26"
     },
     "autoload": {
         "psr-4": {

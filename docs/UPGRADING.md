@@ -1,5 +1,31 @@
 # Upgrading
 
+## Upgrading to 0.26.0
+
+Applications using the HTTP providers can keep their existing configuration. For
+hosted Ollama and OpenCode Go, the new `ollama-cloud` and `opencode-go` routes use
+`OLLAMA_API_KEY` and `OPENCODE_GO_API_KEY` respectively.
+
+### Signed-in CLIs
+
+`ProviderFactory` now supplies a synchronous `NativeCliRuntime` on Linux and macOS for
+`claude-subscription`, `codex-cli` and `muse-cli`. These routes can launch a local
+process without an injected runtime. Restrict route selection to trusted configuration.
+Existing injected runtimes still take precedence. Bare `claude-cli` still requires
+one. See [CLI subscription providers](PROVIDERS.md#cli-subscription-providers).
+
+When you provide PHP tools, these factory routes buffer one tool decision before
+returning a call for PHP to execute. Existing `ProviderInterface` and
+`CliRuntimeInterface` implementations need no changes.
+
+### Vendor-executed tools
+
+Choose [`NativeTurn`](PROVIDERS.md#native-turns) explicitly to resume a vendor session,
+answer approval requests or interrupt a live turn. Use a trusted workspace. The CLI
+can act without prompting where its permissions allow. Treat `NativeToolActivity`
+as a status update and never execute it again in PHP. The host owns access checks
+and the mapping from account and workspace to session ID.
+
 ## Upgrading to 0.25.0
 
 The [MCP client](TOOLS-AND-TOOLKITS.md#resources-and-mcp-apps) can list and read resources,

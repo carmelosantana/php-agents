@@ -2,6 +2,13 @@
 
 declare(strict_types=1);
 
+test('the 0.26.0 upgrade notes distinguish signed-in execution from native tool permissions', function () {
+    $notes = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/UPGRADING.md');
+    expect(preg_match('/^## Upgrading to 0\.26\.0\n(.*?)(?=^## |\z)/ms', $notes, $section))->toBe(1);
+    expect($section[1])->toContain('PROVIDERS.md#cli-subscription-providers', 'NativeCliRuntime', 'claude-cli',
+        'PROVIDERS.md#native-turns', 'NativeTurn', 'without prompting');
+});
+
 function cliSubscriptionUpgradeSection(): string
 {
     $upgrading = (string) file_get_contents(dirname(__DIR__, 3) . '/docs/UPGRADING.md');
